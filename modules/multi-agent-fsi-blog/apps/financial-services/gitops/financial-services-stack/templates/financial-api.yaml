@@ -47,7 +47,7 @@ spec:
         {{- include "fs.projectedToken" (dict "root" $) | nindent 8 }}
       containers:
         - name: api
-          image: "{{ .Values.images.registry }}/{{ $api.image.repository }}:{{ $api.image.tag }}"
+          image: "{{ $api.image.uri | default (printf "%s/%s" .Values.images.registry $api.image.repository) }}:{{ $api.image.tag }}"
           imagePullPolicy: {{ .Values.images.pullPolicy }}
           ports:
             - containerPort: 8080

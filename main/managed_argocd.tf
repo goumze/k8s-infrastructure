@@ -129,6 +129,17 @@ data "http" "managed_argocd_jwks" {
   url   = "${module.cluster.oidc_issuer_url}/keys"
 }
 
+# Stage 2: private ECR repository in the cluster region. Terraform creates the repo and
+# pushes the financial API image before the financial-services app stack is synced.
+module "ecr" {
+  source = "../modules/ecr"
+
+  region          = var.aws_region
+  repository_name = "financial-services-api"
+  source_dir      = abspath("${path.module}/../modules/multi-agent-fsi-blog/apps/financial-services/api")
+  image_tag       = "financial-api-v1"
+}
+
 resource "helm_release" "managed_root_apps" {
   count = var.enable_managed_argocd ? 1 : 0
 
@@ -147,6 +158,9 @@ resource "helm_release" "managed_root_apps" {
     ack = {
       clusterName = module.cluster.cluster_name
       region      = var.aws_region
+    }
+    ecr = {
+      apiRepositoryUri = module.ecr.repository_url
     }
     eks = {
       oidcIssuer = module.cluster.oidc_issuer_url

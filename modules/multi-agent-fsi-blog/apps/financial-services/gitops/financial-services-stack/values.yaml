@@ -105,6 +105,8 @@ api:
     # CIDRs allowed to reach the ALB, e.g. ["203.0.113.4/32"]. Empty = open to all.
     allowedCidrs: []
   image:
+    # Full image repository (for example the public ECR URI from Terraform). Empty = images.registry/repository.
+    uri: ""
     repository: financial-services-api
     tag: financial-api-v1
 
