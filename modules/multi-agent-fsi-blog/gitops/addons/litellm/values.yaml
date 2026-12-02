@@ -56,22 +56,22 @@ env:
 # Prometheus metrics at /metrics are scraped for FinOps dashboards.
 proxy_config:
   model_list:
-    # ---- Primary: Bedrock amazon.ergo-1.0 ----
+    # ---- Primary: Bedrock amazon.ergo-1.0 (invoked via its global inference profile; on-demand model ID is unsupported) ----
     - model_name: claude-sonnet
       litellm_params:
-        model: bedrock/amazon.ergo-1.0
+        model: bedrock/global.amazon.ergo-1.0
         aws_region_name: ap-south-1
 
     # ---- Fallback: Bedrock Nova 2 Lite ----
     - model_name: nova-fallback
       litellm_params:
-        model: bedrock/amazon.nova-2-lite-v1:0
+        model: bedrock/global.amazon.nova-2-lite-v1:0
         aws_region_name: ap-south-1
 
     # ---- Alias used by Strands agents (financial-*) ----
     - model_name: finops-primary
       litellm_params:
-        model: bedrock/amazon.ergo-1.0
+        model: bedrock/global.amazon.ergo-1.0
         aws_region_name: ap-south-1
 
   router_settings:
