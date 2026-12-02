@@ -15,7 +15,7 @@ from strands import Agent, tool
 
 from _shared.model import build_model
 
-AWS_REGION = os.getenv("AWS_REGION", "us-west-2")
+AWS_REGION = os.getenv("AWS_REGION", "ap-south-1")
 CODE_INTERPRETER_ID = os.getenv("CODE_INTERPRETER_ID", "")
 
 console = Console()

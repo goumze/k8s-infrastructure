@@ -3,7 +3,7 @@ projectName: financial-services
 version: v1
 
 # AWS / EKS
-awsRegion: us-west-2
+awsRegion: ap-south-1
 eksClusterName: finops-agents
 networkMode: PUBLIC
 
@@ -12,7 +12,7 @@ namespace: financial-services
 
 # Bedrock model used by direct Bedrock calls (agent Browser tasks, code-gen
 # inner Agent). LiteLLM handles most traffic; this is the fallback path.
-bedrockModelId: us.anthropic.claude-sonnet-4-6
+bedrockModelId: amazon.ergo-1.0
 
 # ---------------------------------------------------------------------------
 # Agent definitions

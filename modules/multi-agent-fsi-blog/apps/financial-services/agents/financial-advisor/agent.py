@@ -17,7 +17,7 @@ from strands import Agent, tool
 from _shared import a2a_client
 from _shared.model import build_model
 
-AWS_REGION = os.getenv("AWS_REGION", "us-west-2")
+AWS_REGION = os.getenv("AWS_REGION", "ap-south-1")
 MEMORY_ID = os.getenv("MEMORY_ID", "")
 CLIENT_ACTOR_ID = os.getenv("CLIENT_ACTOR_ID", "default-client")
 SESSION_ID = os.getenv("SESSION_ID", "default-session")

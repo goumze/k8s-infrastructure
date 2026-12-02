@@ -21,7 +21,7 @@ from strands import Agent, tool
 from _shared import mcp_client
 from _shared.model import build_model
 
-AWS_REGION = os.getenv("AWS_REGION", "us-west-2")
+AWS_REGION = os.getenv("AWS_REGION", "ap-south-1")
 BROWSER_ID = os.getenv("BROWSER_ID", "")
 
 console = Console()
@@ -46,7 +46,7 @@ async def _fetch_live_quote(symbol: str) -> str:
             llm = ChatBedrockConverse(
                 model_id=os.getenv(
                     "BEDROCK_MODEL_ID",
-                    "us.anthropic.claude-sonnet-4-6",
+                    "amazon.ergo-1.0",
                 ),
                 region_name=AWS_REGION,
             )

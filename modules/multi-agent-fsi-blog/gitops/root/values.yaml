@@ -25,7 +25,7 @@ namespaces:
 # match the live cluster, so nothing is pinned to one cluster name.
 ack:
   clusterName: finops-agents
-  region: us-west-2
+  region: ap-south-1
 
 # EKS cluster identity used by Agent Gateway to validate ServiceAccount tokens.
 # These are populated at bootstrap time by terraform/bootstrap (helm.parameters
