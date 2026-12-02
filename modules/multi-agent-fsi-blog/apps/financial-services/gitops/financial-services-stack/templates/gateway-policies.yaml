@@ -55,12 +55,13 @@ spec:
             inline: {{ .Values.eks.jwksJson | b64dec | quote }}
 
 ---
-# Swagger UI is anonymous: Optional lets requests without a token through on
-# this route only. The Gateway-level Strict policy still covers /api/v1.
+# Anonymous public API + Swagger UI: Optional lets requests without a token
+# through on this route only. The Gateway-level Strict policy still covers
+# every other route.
 apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayPolicy
 metadata:
-  name: financial-api-docs-jwt-optional
+  name: financial-api-public-jwt-optional
   namespace: {{ $ns }}
   annotations:
     argocd.argoproj.io/sync-wave: "2"
@@ -68,7 +69,7 @@ spec:
   targetRefs:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
-      name: {{ .Values.api.name }}-docs-route
+      name: {{ .Values.api.name }}-public-route
   traffic:
     jwtAuthentication:
       mode: Optional

@@ -86,7 +86,7 @@ spec:
 
 {{- $api := .Values.api }}
 ---
-# -------- Flask API front door backend + route (inbound, JWT-protected) --------
+# -------- Flask API front door backend + routes (inbound, anonymous; see public route) --------
 apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayBackend
 metadata:
@@ -99,10 +99,13 @@ spec:
     host: {{ $api.name }}.{{ $ns }}.svc.cluster.local
     port: 8080
 ---
+# Public Flask API route: the advisory endpoint and Swagger UI assets are
+# anonymous (JWT Optional, see gateway-policies.yaml). Other routes keep the
+# Gateway-level Strict JWT policy.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
-  name: {{ $api.name }}-route
+  name: {{ $api.name }}-public-route
   namespace: {{ $ns }}
   annotations:
     argocd.argoproj.io/sync-wave: "2"
@@ -117,29 +120,6 @@ spec:
         - path:
             type: PathPrefix
             value: /api/v1
-      backendRefs:
-        - group: agentgateway.dev
-          kind: AgentgatewayBackend
-          name: {{ $api.name }}-backend
-          weight: 1
----
-# Swagger UI assets only. Kept on a separate route so the JWT policy can make
-# it anonymous without loosening /api/v1.
-apiVersion: gateway.networking.k8s.io/v1
-kind: HTTPRoute
-metadata:
-  name: {{ $api.name }}-docs-route
-  namespace: {{ $ns }}
-  annotations:
-    argocd.argoproj.io/sync-wave: "2"
-spec:
-  parentRefs:
-    - group: gateway.networking.k8s.io
-      kind: Gateway
-      name: {{ $gw.gatewayName }}
-      namespace: {{ $gw.gatewayNamespace }}
-  rules:
-    - matches:
         - path:
             type: PathPrefix
             value: /apidocs
