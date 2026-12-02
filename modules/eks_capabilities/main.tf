@@ -159,6 +159,49 @@ resource "kubectl_manifest" "kro_ack_binding" {
   depends_on = [kubectl_manifest.kro_ack_role, aws_eks_capability.kro]
 }
 
+# AgentCore graphs emit fs-<agent>-<kind>-outputs Secrets in the application
+# namespace only, so KRO gets Secret access there and nowhere else.
+resource "kubectl_manifest" "kro_secrets_role" {
+  yaml_body = yamlencode({
+    apiVersion = "rbac.authorization.k8s.io/v1"
+    kind       = "Role"
+    metadata = {
+      name      = "kro-agentcore-secrets"
+      namespace = local.namespace
+    }
+    rules = [{
+      apiGroups = [""]
+      resources = ["secrets"]
+      verbs     = ["get", "list", "watch", "create", "update", "patch", "delete"]
+    }]
+  })
+
+  depends_on = [kubectl_manifest.namespace]
+}
+
+resource "kubectl_manifest" "kro_secrets_binding" {
+  yaml_body = yamlencode({
+    apiVersion = "rbac.authorization.k8s.io/v1"
+    kind       = "RoleBinding"
+    metadata = {
+      name      = "kro-agentcore-secrets"
+      namespace = local.namespace
+    }
+    roleRef = {
+      apiGroup = "rbac.authorization.k8s.io"
+      kind     = "Role"
+      name     = "kro-agentcore-secrets"
+    }
+    subjects = [{
+      apiGroup = "rbac.authorization.k8s.io"
+      kind     = "User"
+      name     = local.kro_username
+    }]
+  })
+
+  depends_on = [kubectl_manifest.kro_secrets_role, aws_eks_capability.kro]
+}
+
 
 resource "aws_eks_access_entry" "ci" {
   count = var.ci_principal_arn == null ? 0 : 1
