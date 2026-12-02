@@ -13,9 +13,9 @@ spec:
     - repoURL: {{ .Values.gitOpsRepo.url | quote }}
       targetRevision: {{ .Values.gitOpsRepo.branch | quote }}
       ref: values
-    - repoURL: https://github.com/BerriAI/litellm
-      targetRevision: v1.83.10-stable
-      path: deploy/charts/litellm-helm
+    - repoURL: {{ .Values.gitOpsRepo.url | quote }}
+      targetRevision: {{ .Values.gitOpsRepo.branch | quote }}
+      path: {{ printf "%s/gitops/addons/litellm/chart" .Values.basePath | quote }}
       helm:
         releaseName: litellm
         valueFiles:
