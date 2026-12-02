@@ -40,3 +40,12 @@ module "argocd" {
 
   depends_on = [module.cluster, module.eks_capabilities]
 }
+
+module "ecr" {
+  source = "../modules/ecr"
+
+  region          = var.aws_region
+  repository_name = "financial-services-api"
+  source_dir      = abspath("${path.module}/../modules/multi-agent-fsi-blog/apps/financial-services/api")
+  image_tag       = "financial-api-v1"
+}
