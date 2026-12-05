@@ -18,9 +18,9 @@ terraform {
       source  = "hashicorp/helm"
       version = ">= 3.0.0"
     }
-    http = {
-      source  = "hashicorp/http"
-      version = ">= 3.4.0"
+    time = {
+      source  = "hashicorp/time"
+      version = ">= 0.9.0"
     }
   }
 }

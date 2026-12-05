@@ -1,0 +1,25 @@
+# EKS Auto Mode default StorageClass + IngressClass.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: auto-mode-defaults
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: {{ .Values.gitOpsRepo.url | quote }}
+    targetRevision: {{ .Values.gitOpsRepo.branch | quote }}
+    path: {{ printf "%s/addons/auto-mode-defaults" .Values.basePath | quote }}
+  destination:
+    server: {{ .Values.destinationServer | quote }}
+    namespace: default
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

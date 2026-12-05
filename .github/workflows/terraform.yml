@@ -3,7 +3,7 @@ name: Terraform
 on:
   push:
     branches:
-      - feature/aws_eks_cluster_acks_kro
+      - feature/uber_lite_kafka_k8s
     paths:
       - "main/**"
       - "modules/**"
@@ -26,9 +26,6 @@ permissions:
 
 env:
   TF_IN_AUTOMATION: "true"
-  TF_VAR_enable_argocd_identity: ${{ vars.ENABLE_ARGOCD_IDENTITY || 'true' }}
-  TF_VAR_enable_managed_argocd: ${{ vars.ENABLE_MANAGED_ARGOCD || 'true' }}
-  TF_VAR_self_managed_argocd_paused: ${{ vars.SELF_MANAGED_ARGOCD_PAUSED || 'true' }}
 
 concurrency:
   group: terraform-state
@@ -38,7 +35,7 @@ jobs:
   terraform:
     name: Terraform
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/feature/aws_eks_cluster_acks_kro'
+    if: github.ref == 'refs/heads/feature/uber_lite_kafka_k8s'
     defaults:
       run:
         working-directory: main
@@ -92,9 +89,9 @@ jobs:
         run: terraform plan -input=false -out=tfplan
 
       # Identity Center is applied first (module.identity_center), then the managed
-      # Argo CD capability, then the root apps that depend on kro/ACK.
-      # - name: Apply Terraform plan
-      #   run: terraform apply -input=false -auto-approve tfplan
+      # Argo CD capability, then the platform root app.
+      - name: Apply Terraform plan
+        run: terraform apply -input=false -auto-approve tfplan
 
-      - name: Destroy Terraform
-        run: terraform destroy -input=false -auto-approve
+      # - name: Destroy Terraform
+      #   run: terraform destroy -input=false -auto-approve

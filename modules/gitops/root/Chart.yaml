@@ -1,0 +1,4 @@
+apiVersion: v2
+name: platform-root
+description: App-of-apps root for the k8s-uber-lite platform (Argo CD managed apps)
+version: 1.0.0

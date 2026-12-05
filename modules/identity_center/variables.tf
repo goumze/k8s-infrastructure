@@ -6,7 +6,7 @@ variable "region" {
 variable "instance_name" {
   description = "Name given to the Identity Center instance when it is first created."
   type        = string
-  default     = "k8s-agentic-ai-identity-center"
+  default     = "k8s-uber-lite-identity-center"
 }
 
 variable "admin" {
@@ -21,7 +21,7 @@ variable "admin" {
 
   validation {
     condition     = var.admin != null
-    error_message = "Set the ARGOCD_IDENTITY_ADMIN repository secret (JSON with user_name, display_name, given_name, family_name, email) or set enable_argocd_identity to false."
+    error_message = "Set the ARGOCD_IDENTITY_ADMIN repository secret (JSON with user_name, display_name, given_name, family_name, email)."
   }
 }
 

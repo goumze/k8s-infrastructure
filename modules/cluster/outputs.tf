@@ -19,7 +19,7 @@ output "cluster_certificate_authority_data" {
 }
 
 output "oidc_issuer_url" {
-  description = "EKS OIDC issuer URL, used to validate ServiceAccount tokens at the Agent Gateway"
+  description = "EKS OIDC issuer URL, used to validate ServiceAccount tokens in-cluster"
   value       = aws_eks_cluster.main.identity[0].oidc[0].issuer
 }
 

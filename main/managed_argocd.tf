@@ -1,14 +1,12 @@
 locals {
   managed_argocd_namespace = "argocd-managed"
-  root_chart_path          = "${path.module}/../modules/multi-agent-fsi-blog/gitops/root"
+  root_chart_path          = "${path.module}/../modules/gitops/root"
   root_chart_hash          = sha256(join("", [for f in sort(tolist(fileset(local.root_chart_path, "**"))) : filesha256("${local.root_chart_path}/${f}")]))
 }
 
-# Stage 1: Identity Center identities. The account instance lives in the same region
-# as the cluster (ap-south-1), so the default provider is used.
+# IAM Identity Center provides the SSO admin group mapped to the Argo CD capability.
 module "identity_center" {
   source = "../modules/identity_center"
-  count  = var.enable_argocd_identity ? 1 : 0
 
   region = var.aws_region
   admin  = var.argocd_identity_admin
@@ -25,22 +23,16 @@ data "aws_iam_policy_document" "managed_argocd_assume_role" {
 }
 
 resource "aws_iam_role" "managed_argocd" {
-  count = var.enable_managed_argocd ? 1 : 0
-
   name               = "${module.cluster.cluster_name}-argocd-capability"
   assume_role_policy = data.aws_iam_policy_document.managed_argocd_assume_role.json
 }
 
 resource "time_sleep" "managed_argocd_role" {
-  count = var.enable_managed_argocd ? 1 : 0
-
   create_duration = "30s"
   depends_on      = [aws_iam_role.managed_argocd]
 }
 
 resource "kubectl_manifest" "managed_argocd_namespace" {
-  count = var.enable_managed_argocd ? 1 : 0
-
   yaml_body = yamlencode({
     apiVersion = "v1"
     kind       = "Namespace"
@@ -49,36 +41,26 @@ resource "kubectl_manifest" "managed_argocd_namespace" {
 }
 
 resource "aws_eks_capability" "managed_argocd" {
-  count = var.enable_managed_argocd ? 1 : 0
-
   cluster_name              = module.cluster.cluster_name
   capability_name           = "argocd"
   type                      = "ARGOCD"
-  role_arn                  = aws_iam_role.managed_argocd[0].arn
+  role_arn                  = aws_iam_role.managed_argocd.arn
   delete_propagation_policy = "RETAIN"
 
   configuration {
     argo_cd {
       namespace = local.managed_argocd_namespace
       aws_idc {
-        idc_instance_arn = try(module.identity_center[0].instance_arn, null)
+        idc_instance_arn = module.identity_center.instance_arn
         idc_region       = var.aws_region
       }
       rbac_role_mapping {
         role = "ADMIN"
         identity {
-          id   = try(module.identity_center[0].admin_group_id, null)
+          id   = module.identity_center.admin_group_id
           type = "SSO_GROUP"
         }
       }
-    }
-  }
-
-  lifecycle {
-    prevent_destroy = false
-    precondition {
-      condition     = var.enable_argocd_identity && var.self_managed_argocd_paused
-      error_message = "Enable Identity Center and pause the self-managed Argo CD controllers before the managed cutover."
     }
   }
 
@@ -90,10 +72,8 @@ resource "aws_eks_capability" "managed_argocd" {
 }
 
 resource "aws_eks_access_policy_association" "managed_argocd" {
-  count = var.enable_managed_argocd ? 1 : 0
-
   cluster_name  = module.cluster.cluster_name
-  principal_arn = aws_iam_role.managed_argocd[0].arn
+  principal_arn = aws_iam_role.managed_argocd.arn
   policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
   access_scope {
     type = "cluster"
@@ -103,8 +83,6 @@ resource "aws_eks_access_policy_association" "managed_argocd" {
 }
 
 resource "kubectl_manifest" "managed_argocd_cluster" {
-  count = var.enable_managed_argocd ? 1 : 0
-
   yaml_body = yamlencode({
     apiVersion = "v1"
     kind       = "Secret"
@@ -124,54 +102,25 @@ resource "kubectl_manifest" "managed_argocd_cluster" {
   depends_on = [aws_eks_capability.managed_argocd, aws_eks_access_policy_association.managed_argocd]
 }
 
-data "http" "managed_argocd_jwks" {
-  count = var.enable_managed_argocd ? 1 : 0
-  url   = "${module.cluster.oidc_issuer_url}/keys"
-}
-
-# Stage 2: private ECR repository in the cluster region. Terraform creates the repo and
-# pushes the financial API image before the financial-services app stack is synced.
 resource "helm_release" "managed_root_apps" {
-  count = var.enable_managed_argocd ? 1 : 0
-
   name      = "platform-root-managed"
   chart     = local.root_chart_path
   namespace = local.managed_argocd_namespace
   timeout   = 900
   values = [yamlencode({
     chartContentHash  = local.root_chart_hash
-    basePath          = "modules/multi-agent-fsi-blog"
+    basePath          = "modules/gitops"
     destinationServer = module.cluster.cluster_arn
     gitOpsRepo = {
       url    = "https://github.com/goumze/k8s-infrastructure"
-      branch = "feature/aws_eks_cluster_acks_kro"
-    }
-    ack = {
-      clusterName = module.cluster.cluster_name
-      region      = var.aws_region
-    }
-    ecr = {
-      apiRepositoryUri = module.ecr.repository_url
-    }
-    eks = {
-      oidcIssuer = module.cluster.oidc_issuer_url
-      jwksJson   = base64encode(data.http.managed_argocd_jwks[0].response_body)
+      branch = "feature/uber_lite_kafka_k8s"
     }
   })]
 
-  lifecycle {
-    prevent_destroy = false
-  }
-
-  # Keeps kro/ACK running while the root apps are created and, on destroy, while the
-  # apps are pruned. Without this, kro/ACK could be removed first and leave finalizers stuck.
-  depends_on = [
-    kubectl_manifest.managed_argocd_cluster,
-    module.eks_capabilities,
-  ]
+  depends_on = [kubectl_manifest.managed_argocd_cluster]
 }
 
 output "managed_argocd_server_url" {
   description = "AWS-managed Argo CD server URL after enabling the capability."
-  value       = try(aws_eks_capability.managed_argocd[0].configuration[0].argo_cd[0].server_url, null)
+  value       = try(aws_eks_capability.managed_argocd.configuration[0].argo_cd[0].server_url, null)
 }

@@ -3,7 +3,7 @@
 # ============================================================================
 
 resource "aws_eks_cluster" "main" {
-  name     = "k8s-agentic-ai-cluster"
+  name     = "k8s-uber-lite"
   version  = var.cluster_version
   role_arn = var.cluster_role_arn
 
@@ -43,7 +43,7 @@ resource "aws_eks_cluster" "main" {
   }
 
   tags = {
-    Name        = "k8s-agentic-ai-cluster"
+    Name        = "k8s-uber-lite"
     Environment = "production"
   }
 }

@@ -1,0 +1,10 @@
+# Where this repo is hosted. Addon Applications inherit these values.
+gitOpsRepo:
+  url: https://github.com/goumze/k8s-infrastructure
+  branch: feature/uber_lite_kafka_k8s
+
+# Root path under the repo that holds the GitOps addons.
+basePath: modules/gitops
+
+# Override with a registered EKS cluster ARN for the managed Argo CD capability.
+destinationServer: https://kubernetes.default.svc

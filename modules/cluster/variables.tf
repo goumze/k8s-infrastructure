@@ -23,3 +23,9 @@ variable "subnet_ids" {
 variable "cluster_security_group_id" {
   type = string
 }
+
+variable "ci_principal_arn" {
+  description = "Optional IAM user or role ARN granted cluster admin via an EKS access entry. Null skips it."
+  type        = string
+  default     = null
+}

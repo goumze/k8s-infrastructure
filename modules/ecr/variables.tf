@@ -1,19 +1,16 @@
-variable "region" {
-  description = "Region where the private ECR repository is created and the image is pushed."
-  type        = string
+variable "repository_names" {
+  description = "ECR repository names to create, one per service image."
+  type        = list(string)
 }
 
-variable "repository_name" {
-  description = "Name of the private ECR repository that holds the financial API image."
-  type        = string
+variable "force_delete" {
+  description = "Allow repositories to be deleted while they still contain images."
+  type        = bool
+  default     = false
 }
 
-variable "source_dir" {
-  description = "Build context directory for the image (contains the Dockerfile)."
-  type        = string
-}
-
-variable "image_tag" {
-  description = "Tag pushed for the image; must match the tag set in the financial-services chart values."
-  type        = string
+variable "untagged_image_retention" {
+  description = "Number of untagged images kept per repository by the lifecycle policy."
+  type        = number
+  default     = 5
 }
