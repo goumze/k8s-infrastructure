@@ -1,0 +1,65 @@
+resource "aws_msk_cluster" "main" {
+  cluster_name = var.cluster_name
+  # The ".kraft" suffix selects KRaft metadata mode instead of ZooKeeper.
+  kafka_version          = var.kafka_version
+  number_of_broker_nodes = var.broker_count
+
+  broker_node_group_info {
+    instance_type   = var.instance_type
+    client_subnets  = var.subnet_ids
+    security_groups = [aws_security_group.brokers.id]
+
+    storage_info {
+      ebs_storage_info {
+        volume_size = var.ebs_volume_size_gb
+      }
+    }
+  }
+
+  client_authentication {
+    sasl {
+      iam = true
+    }
+  }
+
+  encryption_info {
+    encryption_in_transit {
+      client_broker = "TLS"
+      in_cluster    = true
+    }
+  }
+
+  enhanced_monitoring = "DEFAULT"
+}
+
+resource "aws_security_group" "brokers" {
+  name        = "${var.cluster_name}-brokers-sg"
+  description = "Security group for MSK brokers"
+  vpc_id      = var.vpc_id
+
+  tags = {
+    Name = "${var.cluster_name}-brokers-sg"
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "clients_iam" {
+  security_group_id            = aws_security_group.brokers.id
+  referenced_security_group_id = var.client_security_group_id
+  from_port                    = 9098
+  to_port                      = 9098
+  ip_protocol                  = "tcp"
+  description                  = "Kafka clients over IAM SASL/TLS"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "brokers_self" {
+  security_group_id            = aws_security_group.brokers.id
+  referenced_security_group_id = aws_security_group.brokers.id
+  ip_protocol                  = "-1"
+  description                  = "Broker to broker replication and KRaft controller traffic"
+}
+
+resource "aws_vpc_security_group_egress_rule" "all" {
+  security_group_id = aws_security_group.brokers.id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "-1"
+}
