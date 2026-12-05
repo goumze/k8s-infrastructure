@@ -6,7 +6,7 @@ variable "cluster_name" {
 variable "kafka_version" {
   description = "Kafka version with the .kraft suffix, which runs the cluster in KRaft mode."
   type        = string
-  default     = "3.7.x.kraft"
+  default     = "3.9.x.kraft"
 }
 
 variable "broker_count" {
