@@ -123,8 +123,8 @@ jobs:
 
       # Identity Center is applied first (module.identity_center), then the managed
       # Argo CD capability, then the root apps that depend on kro/ACK.
-      - name: Apply Terraform plan
-        run: terraform apply -input=false -auto-approve tfplan
+      # - name: Apply Terraform plan
+      #   run: terraform apply -input=false -auto-approve tfplan
 
   # Runs after Terraform so the cluster exists before Argo CD deploys the new tags.
   # All six images build in parallel; the tag update waits for every build to succeed.
@@ -230,49 +230,49 @@ jobs:
 
   # Runs last so the ECR repos and cluster are still in place while images push and tags update.
   # Terraform destroy removes the ECR repos too; force_delete clears the images inside them.
-  # destroy:
-  #   name: Destroy infrastructure
-  #   needs: update-image-tags
-  #   runs-on: ubuntu-latest
-  #   if: github.ref == 'refs/heads/feature/aws_eks_cluster_acks_kro'
-  #   defaults:
-  #     run:
-  #       working-directory: main
-  #
-  #   steps:
-  #     - name: Check out repository
-  #       uses: actions/checkout@v4
-  #
-  #     - name: Set up Terraform
-  #       uses: hashicorp/setup-terraform@v3
-  #       with:
-  #         terraform_version: 1.9.8
-  #
-  #     - name: Configure AWS credentials
-  #       uses: aws-actions/configure-aws-credentials@v4
-  #       with:
-  #         aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-  #         aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-  #         aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
-  #
-  #     - name: Export CI principal ARN
-  #       env:
-  #         CI_PRINCIPAL_ARN: ${{ vars.CI_PRINCIPAL_ARN }}
-  #       run: |
-  #         if [ -n "$CI_PRINCIPAL_ARN" ]; then
-  #           echo "TF_VAR_ci_principal_arn=$CI_PRINCIPAL_ARN" >> "$GITHUB_ENV"
-  #         fi
-  #
-  #     - name: Export Argo CD Identity Center admin
-  #       env:
-  #         ARGOCD_IDENTITY_ADMIN: ${{ secrets.ARGOCD_IDENTITY_ADMIN }}
-  #       run: |
-  #         if [ -n "$ARGOCD_IDENTITY_ADMIN" ]; then
-  #           echo "TF_VAR_argocd_identity_admin=$ARGOCD_IDENTITY_ADMIN" >> "$GITHUB_ENV"
-  #         fi
-  #
-  #     - name: Initialize Terraform
-  #       run: terraform init -input=false
-  #
-  #     - name: Destroy Terraform
-  #       run: terraform destroy -input=false -auto-approve
+  destroy:
+    name: Destroy infrastructure
+    needs: update-image-tags
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/feature/aws_eks_cluster_acks_kro'
+    defaults:
+      run:
+        working-directory: main
+  
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+  
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+  
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+  
+      - name: Export CI principal ARN
+        env:
+          CI_PRINCIPAL_ARN: ${{ vars.CI_PRINCIPAL_ARN }}
+        run: |
+          if [ -n "$CI_PRINCIPAL_ARN" ]; then
+            echo "TF_VAR_ci_principal_arn=$CI_PRINCIPAL_ARN" >> "$GITHUB_ENV"
+          fi
+  
+      - name: Export Argo CD Identity Center admin
+        env:
+          ARGOCD_IDENTITY_ADMIN: ${{ secrets.ARGOCD_IDENTITY_ADMIN }}
+        run: |
+          if [ -n "$ARGOCD_IDENTITY_ADMIN" ]; then
+            echo "TF_VAR_argocd_identity_admin=$ARGOCD_IDENTITY_ADMIN" >> "$GITHUB_ENV"
+          fi
+  
+      - name: Initialize Terraform
+        run: terraform init -input=false
+  
+      - name: Destroy Terraform
+        run: terraform destroy -input=false -auto-approve
