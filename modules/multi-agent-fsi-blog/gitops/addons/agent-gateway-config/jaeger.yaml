@@ -20,6 +20,8 @@ spec:
     metadata:
       labels:
         app: jaeger
+      annotations:
+        karpenter.sh/do-not-disrupt: "true"
     spec:
       serviceAccountName: jaeger
       containers:

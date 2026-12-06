@@ -1,7 +1,6 @@
 """FastAPI A2A server hosting the portfolio-analyst Strands agent."""
 from __future__ import annotations
 
-import logging
 import os
 import sys
 from pathlib import Path
@@ -12,11 +11,13 @@ from pydantic import BaseModel
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from agent import build_agent  # noqa: E402
+from _shared.request_context import configure_logging, request_id_middleware  # noqa: E402
 
 os.environ.setdefault("BYPASS_TOOL_CONSENT", "True")
 
-logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+configure_logging()
 app = FastAPI(title="portfolio-analyst")
+app.middleware("http")(request_id_middleware)
 _agent = build_agent()
 
 

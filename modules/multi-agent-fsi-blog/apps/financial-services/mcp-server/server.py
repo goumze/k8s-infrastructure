@@ -10,12 +10,33 @@ from datetime import datetime
 import logging
 import os
 import random
+import uuid
+from contextvars import ContextVar
 
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+REQUEST_ID_HEADER = "X-Request-ID"
+request_id_var: ContextVar[str] = ContextVar("request_id", default="-")
+
+
+class _RequestIdFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.request_id = request_id_var.get()
+        return True
+
+
+_handler = logging.StreamHandler()
+_handler.addFilter(_RequestIdFilter())
+_handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s [%(request_id)s]: %(message)s"))
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), handlers=[_handler])
 app = FastAPI(title="Financial Tools MCP Server")
+
+
+@app.middleware("http")
+async def request_id_middleware(request, call_next):
+    request_id_var.set(request.headers.get(REQUEST_ID_HEADER) or uuid.uuid4().hex)
+    return await call_next(request)
 
 
 class PortfolioRequest(BaseModel):

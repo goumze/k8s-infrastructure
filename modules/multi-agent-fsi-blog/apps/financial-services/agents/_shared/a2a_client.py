@@ -12,6 +12,8 @@ from typing import Any
 
 import httpx
 
+from .request_context import current_headers
+
 DEFAULT_TOKEN_PATH = Path(
     os.getenv("AGENT_GATEWAY_TOKEN_PATH", "/var/run/secrets/agent-gateway/token")
 )
@@ -36,7 +38,7 @@ def call_agent(agent_name: str, task: str, *, timeout: float = 180.0) -> dict[st
     {"error": "..."} on failure.
     """
     token = _read_token()
-    headers = {"Content-Type": "application/json"}
+    headers = {"Content-Type": "application/json", **current_headers()}
     if token:
         headers["Authorization"] = f"Bearer {token}"
 

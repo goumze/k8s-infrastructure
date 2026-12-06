@@ -40,6 +40,7 @@ spec:
       annotations:
         prometheus.io/scrape: "true"
         prometheus.io/port: "9464"
+        karpenter.sh/do-not-disrupt: "true"
     spec:
       serviceAccountName: financial-tools-mcp-sa
       containers:

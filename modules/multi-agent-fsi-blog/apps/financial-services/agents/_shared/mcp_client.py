@@ -13,6 +13,8 @@ from typing import Any
 
 import httpx
 
+from .request_context import current_headers
+
 DEFAULT_TOKEN_PATH = Path(
     os.getenv("AGENT_GATEWAY_TOKEN_PATH", "/var/run/secrets/agent-gateway/token")
 )
@@ -32,7 +34,7 @@ def _read_token() -> str:
 def call_tool(tool_name: str, arguments: dict[str, Any], *, timeout: float = 60.0) -> dict[str, Any]:
     """Invoke an MCP tool through Agent Gateway and return the parsed result."""
     token = _read_token()
-    headers = {"Content-Type": "application/json"}
+    headers = {"Content-Type": "application/json", **current_headers()}
     if token:
         headers["Authorization"] = f"Bearer {token}"
 

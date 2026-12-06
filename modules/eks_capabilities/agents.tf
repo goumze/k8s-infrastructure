@@ -12,10 +12,11 @@ locals {
     market-data       = { capabilities = ["memory", "code_interpreter", "browser"] }
   }
 
+  # Browser sessions use custom browsers (browser-custom/*) created by the browser module, as well as the system browser.
   agentcore_resource_types = {
-    memory           = "memory"
-    code_interpreter = "code-interpreter"
-    browser          = "browser"
+    memory           = ["memory"]
+    code_interpreter = ["code-interpreter"]
+    browser          = ["browser", "browser-custom"]
   }
 
   agentcore_actions = {
@@ -117,7 +118,8 @@ data "aws_iam_policy_document" "agent" {
     content {
       actions = local.agentcore_actions[statement.value]
       resources = [
-        "arn:aws:bedrock-agentcore:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:${local.agentcore_resource_types[statement.value]}/*"
+        for resource_type in local.agentcore_resource_types[statement.value] :
+        "arn:aws:bedrock-agentcore:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:${resource_type}/*"
       ]
     }
   }

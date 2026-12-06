@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import logging
 import os
+import uuid
+from contextvars import ContextVar
 from pathlib import Path
 
 import requests
@@ -24,8 +26,21 @@ TOKEN_PATH = Path(
     os.getenv("AGENT_GATEWAY_TOKEN_PATH", "/var/run/secrets/agent-gateway/token")
 )
 TIMEOUT_SECONDS = float(os.getenv("ORCHESTRATOR_TIMEOUT_SECONDS", "180"))
+REQUEST_ID_HEADER = "X-Request-ID"
+request_id_var: ContextVar[str] = ContextVar("request_id", default="-")
+logger = logging.getLogger(__name__)
 
-logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+class _RequestIdFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.request_id = request_id_var.get()
+        return True
+
+
+_handler = logging.StreamHandler()
+_handler.addFilter(_RequestIdFilter())
+_handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s [%(request_id)s]: %(message)s"))
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), handlers=[_handler])
 app = Flask(__name__)
 Swagger(
     app,
@@ -37,6 +52,17 @@ Swagger(
         },
     },
 )
+
+
+@app.before_request
+def _bind_request_id():
+    request_id_var.set(request.headers.get(REQUEST_ID_HEADER) or uuid.uuid4().hex)
+
+
+@app.after_request
+def _echo_request_id(response):
+    response.headers[REQUEST_ID_HEADER] = request_id_var.get()
+    return response
 
 
 def _read_token() -> str:
@@ -102,11 +128,12 @@ def advise():
     if not isinstance(task, str) or not task.strip():
         return jsonify(error="'task' must be a non-empty string"), 400
 
-    headers = {"Content-Type": "application/json"}
+    headers = {"Content-Type": "application/json", REQUEST_ID_HEADER: request_id_var.get()}
     token = _read_token()
     if token:
         headers["Authorization"] = f"Bearer {token}"
 
+    logger.info("advise received, forwarding to %s", TARGET_AGENT)
     try:
         upstream = requests.post(
             f"{GATEWAY_URL}/agents/{TARGET_AGENT}",
@@ -115,7 +142,10 @@ def advise():
             timeout=TIMEOUT_SECONDS,
         )
     except requests.RequestException as exc:
+        logger.error("gateway unreachable: %s", exc)
         return jsonify(error=f"gateway unreachable: {exc}"), 502
+
+    logger.info("gateway responded HTTP %s", upstream.status_code)
 
     if upstream.status_code in (401, 403):
         return jsonify(error="gateway denied request", status=upstream.status_code), upstream.status_code

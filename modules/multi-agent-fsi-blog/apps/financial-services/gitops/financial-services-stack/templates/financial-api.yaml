@@ -41,6 +41,8 @@ spec:
       labels:
         app: {{ $api.name }}
         role: "api"
+      annotations:
+        karpenter.sh/do-not-disrupt: "true"
     spec:
       serviceAccountName: {{ $sa }}
       volumes:
