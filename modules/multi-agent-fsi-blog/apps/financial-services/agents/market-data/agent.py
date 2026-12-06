@@ -46,7 +46,7 @@ async def _fetch_live_quote(symbol: str) -> str:
             llm = ChatBedrockConverse(
                 model_id=os.getenv(
                     "BEDROCK_MODEL_ID",
-                    "amazon.ergo-1.0",
+                    "global.amazon.ergo-1.0",
                 ),
                 region_name=AWS_REGION,
             )

@@ -18,7 +18,7 @@ Environment contract (set via Helm for each agent pod):
   LITELLM_MODEL     logical model name registered in LiteLLM
                     (default: finops-primary)
   BEDROCK_MODEL_ID  model id used by the Bedrock fallback
-                    (default: amazon.ergo-1.0)
+                    (default: global.amazon.ergo-1.0)
   AWS_REGION        Bedrock region (default: ap-south-1)
 """
 from __future__ import annotations
@@ -29,7 +29,7 @@ import os
 LITELLM_URL = os.getenv("LITELLM_URL", "http://litellm.litellm.svc.cluster.local:4000")
 LITELLM_API_KEY = os.getenv("LITELLM_API_KEY", "sk-finops-demo-master")
 LITELLM_MODEL = os.getenv("LITELLM_MODEL", "finops-primary")
-BEDROCK_MODEL_ID = os.getenv("BEDROCK_MODEL_ID", "amazon.ergo-1.0")
+BEDROCK_MODEL_ID = os.getenv("BEDROCK_MODEL_ID", "global.amazon.ergo-1.0")
 AWS_REGION = os.getenv("AWS_REGION", "ap-south-1")
 
 log = logging.getLogger(__name__)
