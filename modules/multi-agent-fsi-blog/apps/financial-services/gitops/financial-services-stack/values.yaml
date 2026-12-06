@@ -108,7 +108,7 @@ api:
     # Full image repository (for example the public ECR URI from Terraform). Empty = images.registry/repository.
     uri: ""
     repository: financial-services-api
-    tag: financial-api-v1
+    tag: financial-api-v2
 
 # Shared image config — the registry and MCP server image.
 images:
