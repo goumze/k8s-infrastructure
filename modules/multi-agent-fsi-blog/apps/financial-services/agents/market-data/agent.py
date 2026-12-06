@@ -19,7 +19,7 @@ from rich.console import Console
 from strands import Agent, tool
 
 from _shared import mcp_client
-from _shared.model import build_model
+from _shared.model import LITELLM_API_KEY, LITELLM_MODEL, LITELLM_URL, build_model
 
 AWS_REGION = os.getenv("AWS_REGION", "ap-south-1")
 BROWSER_ID = os.getenv("BROWSER_ID", "")
@@ -33,7 +33,7 @@ async def _fetch_live_quote(symbol: str) -> str:
     from browser_use import Agent as BrowserAgent
     from browser_use.browser import BrowserProfile
     from browser_use.browser.session import BrowserSession
-    from langchain_aws import ChatBedrockConverse
+    from langchain_openai import ChatOpenAI
 
     client = BrowserClient(AWS_REGION)
     client.start(identifier=BROWSER_ID)
@@ -43,12 +43,10 @@ async def _fetch_live_quote(symbol: str) -> str:
         session = BrowserSession(cdp_url=ws_url, browser_profile=profile, keep_alive=True)
         await session.start()
         try:
-            llm = ChatBedrockConverse(
-                model_id=os.getenv(
-                    "BEDROCK_MODEL_ID",
-                    "amazon.ergo-1.0",
-                ),
-                region_name=AWS_REGION,
+            llm = ChatOpenAI(
+                model=LITELLM_MODEL,
+                base_url=f"{LITELLM_URL}/v1",
+                api_key=LITELLM_API_KEY,
             )
             task = (
                 f"Go to https://finance.yahoo.com/quote/{symbol.upper()} and read the "
