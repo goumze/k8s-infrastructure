@@ -37,6 +37,9 @@ spec:
     metadata:
       labels:
         app: financial-tools-mcp
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9464"
     spec:
       serviceAccountName: financial-tools-mcp-sa
       containers:
@@ -45,6 +48,10 @@ spec:
           imagePullPolicy: {{ .Values.images.pullPolicy }}
           ports:
             - containerPort: 8080
+            - name: metrics
+              containerPort: 9464
+          env:
+            {{- include "fs.otelEnv" (dict "root" $ "name" "financial-tools-mcp" "metrics" "prometheus") | nindent 12 }}
           resources:
             requests:
               cpu: 500m

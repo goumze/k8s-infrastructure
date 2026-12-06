@@ -7,3 +7,9 @@ uvicorn
 httpx
 rich
 litellm
+opentelemetry-distro
+opentelemetry-exporter-otlp-proto-grpc
+opentelemetry-exporter-prometheus
+opentelemetry-instrumentation-fastapi
+opentelemetry-instrumentation-httpx
+opentelemetry-instrumentation-botocore

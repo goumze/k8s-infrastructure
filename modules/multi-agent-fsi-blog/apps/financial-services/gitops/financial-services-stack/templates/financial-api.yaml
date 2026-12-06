@@ -58,6 +58,7 @@ spec:
               value: {{ $api.targetAgent | quote }}
             - name: ORCHESTRATOR_TIMEOUT_SECONDS
               value: {{ $api.timeoutSeconds | quote }}
+            {{- include "fs.otelEnv" (dict "root" $ "name" $api.name "metrics" "none") | nindent 12 }}
           volumeMounts:
             {{- include "fs.tokenMount" (dict "root" $) | nindent 12 }}
           resources:

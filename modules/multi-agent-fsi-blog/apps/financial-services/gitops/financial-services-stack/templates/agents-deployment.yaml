@@ -23,6 +23,24 @@ Common env vars every agent gets.
 {{- end }}
 
 {{/*
+OpenTelemetry env for auto-instrumented Python pods. Traces go to the in-cluster
+Jaeger OTLP endpoint; metrics are exposed on :9464 for Prometheus to scrape.
+Pass metrics="none" for multi-worker gunicorn (each worker would bind :9464).
+*/}}
+{{- define "fs.otelEnv" -}}
+- name: OTEL_SERVICE_NAME
+  value: {{ .name | quote }}
+- name: OTEL_TRACES_EXPORTER
+  value: "otlp"
+- name: OTEL_METRICS_EXPORTER
+  value: {{ .metrics | quote }}
+- name: OTEL_EXPORTER_OTLP_PROTOCOL
+  value: "grpc"
+- name: OTEL_EXPORTER_OTLP_ENDPOINT
+  value: {{ .root.Values.telemetry.otlpEndpoint | quote }}
+{{- end }}
+
+{{/*
 Projected SA token (audience: agent-gateway) consumed by the agent's
 _shared/a2a_client.py + mcp_client.py.
 */}}
@@ -91,6 +109,9 @@ spec:
       labels:
         app: {{ $agent.name }}
         role: {{ $agent.role | quote }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9464"
     spec:
       serviceAccountName: {{ $sa }}
       volumes:
@@ -101,8 +122,11 @@ spec:
           imagePullPolicy: {{ $.Values.images.pullPolicy }}
           ports:
             - containerPort: 8080
+            - name: metrics
+              containerPort: 9464
           env:
             {{- include "fs.agentEnv" (dict "root" $) | nindent 12 }}
+            {{- include "fs.otelEnv" (dict "root" $ "name" $agent.name "metrics" "prometheus") | nindent 12 }}
             {{- if $agent.agentcore.memory }}
             - name: MEMORY_ID
               valueFrom:

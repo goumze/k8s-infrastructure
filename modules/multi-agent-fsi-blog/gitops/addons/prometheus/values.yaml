@@ -1,0 +1,33 @@
+# Prometheus server for the financial-services demo. Scrapes:
+#   - pods annotated prometheus.io/scrape=true (agents, MCP server) on their
+#     prometheus.io/port (9464) via the chart's default kubernetes-pods job
+#   - the Agent Gateway proxy metrics endpoint on :9090
+alertmanager:
+  enabled: false
+prometheus-pushgateway:
+  enabled: false
+prometheus-node-exporter:
+  enabled: false
+kube-state-metrics:
+  enabled: false
+
+server:
+  # Demo install: no EBS-backed volume, metrics are lost on pod restart.
+  persistentVolume:
+    enabled: false
+
+extraScrapeConfigs: |
+  - job_name: agent-gateway
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names:
+            - agentgateway-system
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_gateway_networking_k8s_io_gateway_name]
+        regex: agent-gateway-proxy
+        action: keep
+      - source_labels: [__address__]
+        regex: '([^:]+)(?::\d+)?'
+        replacement: '${1}:9090'
+        target_label: __address__

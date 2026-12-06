@@ -2,3 +2,7 @@ flask
 flasgger
 requests
 gunicorn
+opentelemetry-distro
+opentelemetry-exporter-otlp-proto-grpc
+opentelemetry-instrumentation-flask
+opentelemetry-instrumentation-requests

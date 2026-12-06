@@ -37,7 +37,7 @@ agents:
     role: orchestrator
     image:
       repository: financial-services-agents
-      tag: financial-advisor-v3
+      tag: financial-advisor-v4
     agentcore:
       memory: true
       browser: false
@@ -48,7 +48,7 @@ agents:
     role: specialist
     image:
       repository: financial-services-agents
-      tag: portfolio-analyst-v3
+      tag: portfolio-analyst-v4
     agentcore:
       memory: false
       browser: false
@@ -61,7 +61,7 @@ agents:
     role: specialist
     image:
       repository: financial-services-agents
-      tag: risk-assessment-v3
+      tag: risk-assessment-v4
     agentcore:
       memory: false
       browser: false
@@ -72,7 +72,7 @@ agents:
     role: specialist
     image:
       repository: financial-services-agents
-      tag: market-data-v3
+      tag: market-data-v4
     agentcore:
       memory: false
       browser: true
@@ -108,15 +108,20 @@ api:
     # Full image repository (for example the public ECR URI from Terraform). Empty = images.registry/repository.
     uri: ""
     repository: financial-services-api
-    tag: financial-api-v2
+    tag: financial-api-v3
 
 # Shared image config — the registry and MCP server image.
 images:
   pullPolicy: Always
-  registry: docker.io/sriram430
+  registry: 251850081286.dkr.ecr.ap-south-1.amazonaws.com
   mcpServer:
     repository: financial-services-agents
-    tag: financial-tools-mcp-v3
+    tag: financial-tools-mcp-v4
+
+# OpenTelemetry: agents, MCP server and API export traces (OTLP gRPC) to the
+# in-cluster Jaeger collector. Metrics are exposed on :9464 and scraped by Prometheus.
+telemetry:
+  otlpEndpoint: http://jaeger.agentgateway-system.svc.cluster.local:4317
 
 # Agent Gateway (already installed in the cluster)
 agentGateway:

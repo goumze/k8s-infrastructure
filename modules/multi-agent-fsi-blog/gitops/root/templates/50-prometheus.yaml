@@ -1,0 +1,32 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: prometheus
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  sources:
+    - repoURL: {{ .Values.gitOpsRepo.url | quote }}
+      targetRevision: {{ .Values.gitOpsRepo.branch | quote }}
+      ref: values
+    - repoURL: "https://prometheus-community.github.io/helm-charts"
+      chart: prometheus
+      targetRevision: "27.52.0"
+      helm:
+        releaseName: prometheus
+        valueFiles:
+          - {{ printf "$values/%s/gitops/addons/prometheus/values.yaml" .Values.basePath | quote }}
+  destination:
+    server: {{ .Values.destinationServer | quote }}
+    namespace: {{ .Values.namespaces.prometheus | quote }}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

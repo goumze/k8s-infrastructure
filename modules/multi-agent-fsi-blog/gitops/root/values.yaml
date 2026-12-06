@@ -17,6 +17,7 @@ namespaces:
   # Application still needs a destination namespace for ArgoCD bookkeeping.
   agentcoreRgds: kro-system
   litellm: litellm
+  prometheus: monitoring
   financialServices: financial-services
 
 # Live cluster name + region, consumed by the financial-services chart for the
