@@ -4,6 +4,7 @@ Agent Gateway routes POST /agents/market-data → this service's POST /.
 """
 from __future__ import annotations
 
+import logging
 import os
 import sys
 from pathlib import Path
@@ -18,6 +19,7 @@ from agent import build_agent  # noqa: E402
 
 os.environ.setdefault("BYPASS_TOOL_CONSENT", "True")
 
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 app = FastAPI(title="market-data")
 _agent = build_agent()
 

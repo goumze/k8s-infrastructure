@@ -1,6 +1,7 @@
 """FastAPI A2A server hosting the portfolio-analyst Strands agent."""
 from __future__ import annotations
 
+import logging
 import os
 import sys
 from pathlib import Path
@@ -14,6 +15,7 @@ from agent import build_agent  # noqa: E402
 
 os.environ.setdefault("BYPASS_TOOL_CONSENT", "True")
 
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 app = FastAPI(title="portfolio-analyst")
 _agent = build_agent()
 

@@ -51,6 +51,8 @@ spec:
             - name: metrics
               containerPort: 9464
           env:
+            - name: LOG_LEVEL
+              value: "INFO"
             {{- include "fs.otelEnv" (dict "root" $ "name" "financial-tools-mcp" "metrics" "prometheus") | nindent 12 }}
           resources:
             requests:

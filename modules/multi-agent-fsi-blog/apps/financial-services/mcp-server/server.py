@@ -7,11 +7,14 @@ calculate_portfolio_value, get_stock_price, get_market_trends. Risk scoring
 lives in the risk-assessment agent's Code Interpreter flow instead.
 """
 from datetime import datetime
+import logging
+import os
 import random
 
 from fastapi import FastAPI
 from pydantic import BaseModel
 
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 app = FastAPI(title="Financial Tools MCP Server")
 
 

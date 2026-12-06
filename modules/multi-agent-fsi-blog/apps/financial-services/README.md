@@ -74,8 +74,8 @@ The following must already be present in the cluster (provisioned by the blog wa
 2. **ArgoCD**.
 3. **ACK + kro EKS Capabilities** — the ACK Capability installs the `bedrockagentcorecontrol`, `iam`, and `eks` service controllers; the kro Capability installs kro. Both are created by `terraform/cluster/ack_capability_iam.tf` with their IAM roles. The AgentCore composite kinds are served by the RGDs in `gitops/addons/agentcore-rgds/` (synced via `gitops/root/templates/13-agentcore-rgds.yaml`).
 4. **Agent Gateway + Gateway API CRDs** installed in `agentgateway-system` with the `agent-gateway-proxy` Gateway listening on port 8080.
-5. **AWS Bedrock model access** for Claude Sonnet 4.6 + Claude Haiku 4.5 in the chosen region (default `us-west-2`).
-6. **Docker Hub prebuilt images** under `sriram430/financial-services-agents` (or rebuild with `./deploy.sh` and override `images.registry` in `values.yaml`).
+5. **AWS Bedrock model access** for `amazon.ergo-1.0` in the chosen region (default `ap-south-1`).
+6. **Images in ECR**: the `ecr` job in `.github/workflows/terraform.yml` creates the two ECR repositories (`financial-services-agents`, `financial-services-api`) with `terraform apply -target=module.ecr`. The `build-image` jobs then build the agent, MCP and API images in parallel for `linux/amd64` and push them, and `update-image-tags` commits the new `<component>-<short sha>` tags into `values.yaml`. The `destroy` job (`terraform destroy`, which also removes the ECR repos and images) is currently commented out in the workflow; uncomment it to tear everything down.
 
 ## Deploy
 
