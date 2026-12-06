@@ -15,11 +15,6 @@ on:
         required: true
         default: false
         type: boolean
-      destroy:
-        description: "Destroy all managed infrastructure instead of applying"
-        required: true
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -29,14 +24,49 @@ env:
   TF_VAR_enable_argocd_identity: ${{ vars.ENABLE_ARGOCD_IDENTITY || 'true' }}
   TF_VAR_enable_managed_argocd: ${{ vars.ENABLE_MANAGED_ARGOCD || 'true' }}
   TF_VAR_self_managed_argocd_paused: ${{ vars.SELF_MANAGED_ARGOCD_PAUSED || 'true' }}
+  APP_DIR: modules/multi-agent-fsi-blog/apps/financial-services
+  VALUES_FILE: modules/multi-agent-fsi-blog/apps/financial-services/gitops/financial-services-stack/values.yaml
 
 concurrency:
   group: terraform-state
   cancel-in-progress: false
 
 jobs:
+  # Creates the ECR repos through Terraform before any image is pushed. Targets module.ecr
+  # only, so the cluster is not touched here.
+  ecr:
+    name: Create ECR repositories
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/feature/aws_eks_cluster_acks_kro'
+    defaults:
+      run:
+        working-directory: main
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+
+      - name: Initialize Terraform
+        run: terraform init -input=false
+
+      - name: Apply ECR repositories
+        run: terraform apply -input=false -auto-approve -target=module.ecr
+
   terraform:
     name: Terraform
+    needs: ecr
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/feature/aws_eks_cluster_acks_kro'
     defaults:
@@ -93,8 +123,156 @@ jobs:
 
       # Identity Center is applied first (module.identity_center), then the managed
       # Argo CD capability, then the root apps that depend on kro/ACK.
-      # - name: Apply Terraform plan
-      #   run: terraform apply -input=false -auto-approve tfplan
+      - name: Apply Terraform plan
+        run: terraform apply -input=false -auto-approve tfplan
 
-      - name: Destroy Terraform
-        run: terraform destroy -input=false -auto-approve
+  # Runs after Terraform so the cluster exists before Argo CD deploys the new tags.
+  # All six images build in parallel; the tag update waits for every build to succeed.
+  build-image:
+    name: Build ${{ matrix.component }}
+    needs: ecr
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/feature/aws_eks_cluster_acks_kro'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - component: financial-advisor
+            repo: financial-services-agents
+            context: agents
+            dockerfile: agents/financial-advisor/Dockerfile
+          - component: portfolio-analyst
+            repo: financial-services-agents
+            context: agents
+            dockerfile: agents/portfolio-analyst/Dockerfile
+          - component: risk-assessment
+            repo: financial-services-agents
+            context: agents
+            dockerfile: agents/risk-assessment/Dockerfile
+          - component: market-data
+            repo: financial-services-agents
+            context: agents
+            dockerfile: agents/market-data/Dockerfile
+          - component: financial-tools-mcp
+            repo: financial-services-agents
+            context: mcp-server
+            dockerfile: mcp-server/Dockerfile
+          - component: financial-api
+            repo: financial-services-api
+            context: api
+            dockerfile: api/Dockerfile
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+
+      - name: Log in to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # Tags are <component>-<short sha>, so each deployed image maps to a commit.
+      - name: Build and push image
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          REPO: ${{ matrix.repo }}
+          COMPONENT: ${{ matrix.component }}
+          CONTEXT: ${{ matrix.context }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+        run: |
+          set -euo pipefail
+          image="$REGISTRY/$REPO:$COMPONENT-${GITHUB_SHA:0:7}"
+          docker build --platform linux/amd64 -t "$image" \
+            -f "$GITHUB_WORKSPACE/$APP_DIR/$DOCKERFILE" "$GITHUB_WORKSPACE/$APP_DIR/$CONTEXT"
+          docker push "$image"
+
+  update-image-tags:
+    name: Update image tags in Helm values
+    needs: build-image
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/feature/aws_eks_cluster_acks_kro'
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Update tags in values.yaml
+        run: |
+          set -euo pipefail
+          SHA="${GITHUB_SHA:0:7}"
+          for component in financial-advisor portfolio-analyst risk-assessment market-data financial-tools-mcp financial-api; do
+            sed -E -i "s/(tag: ${component}-)[A-Za-z0-9._-]+/\1${SHA}/" "$GITHUB_WORKSPACE/$VALUES_FILE"
+          done
+
+      # [skip ci] stops this commit re-running the workflow. Pulling first avoids a rejected push.
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- "$VALUES_FILE"; then
+            echo "Image tags unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$VALUES_FILE"
+          git commit -m "Update financial-services image tags to ${GITHUB_SHA:0:7} [skip ci]" \
+            -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+
+  # Runs last so the ECR repos and cluster are still in place while images push and tags update.
+  # Terraform destroy removes the ECR repos too; force_delete clears the images inside them.
+  # destroy:
+  #   name: Destroy infrastructure
+  #   needs: update-image-tags
+  #   runs-on: ubuntu-latest
+  #   if: github.ref == 'refs/heads/feature/aws_eks_cluster_acks_kro'
+  #   defaults:
+  #     run:
+  #       working-directory: main
+  #
+  #   steps:
+  #     - name: Check out repository
+  #       uses: actions/checkout@v4
+  #
+  #     - name: Set up Terraform
+  #       uses: hashicorp/setup-terraform@v3
+  #       with:
+  #         terraform_version: 1.9.8
+  #
+  #     - name: Configure AWS credentials
+  #       uses: aws-actions/configure-aws-credentials@v4
+  #       with:
+  #         aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+  #         aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+  #         aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+  #
+  #     - name: Export CI principal ARN
+  #       env:
+  #         CI_PRINCIPAL_ARN: ${{ vars.CI_PRINCIPAL_ARN }}
+  #       run: |
+  #         if [ -n "$CI_PRINCIPAL_ARN" ]; then
+  #           echo "TF_VAR_ci_principal_arn=$CI_PRINCIPAL_ARN" >> "$GITHUB_ENV"
+  #         fi
+  #
+  #     - name: Export Argo CD Identity Center admin
+  #       env:
+  #         ARGOCD_IDENTITY_ADMIN: ${{ secrets.ARGOCD_IDENTITY_ADMIN }}
+  #       run: |
+  #         if [ -n "$ARGOCD_IDENTITY_ADMIN" ]; then
+  #           echo "TF_VAR_argocd_identity_admin=$ARGOCD_IDENTITY_ADMIN" >> "$GITHUB_ENV"
+  #         fi
+  #
+  #     - name: Initialize Terraform
+  #       run: terraform init -input=false
+  #
+  #     - name: Destroy Terraform
+  #       run: terraform destroy -input=false -auto-approve

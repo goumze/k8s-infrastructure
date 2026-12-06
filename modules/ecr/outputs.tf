@@ -3,7 +3,7 @@ output "repository_url" {
   value       = aws_ecr_repository.this.repository_url
 }
 
-output "image_uri" {
-  description = "Full image reference including the pushed tag."
-  value       = local.image_uri
+output "agents_repository_url" {
+  description = "Private ECR repository URL for the agent and MCP images, without a tag."
+  value       = aws_ecr_repository.agents.repository_url
 }
