@@ -55,7 +55,7 @@ async def _fetch_live_quote(symbol: str) -> str:
                 "current price displayed at the top of the page. Return just the numeric "
                 "price in USD and nothing else."
             )
-            browser_agent = BrowserAgent(task=task, llm=llm, browser=session)
+            browser_agent = BrowserAgent(task=task, llm=llm, browser=session, use_vision=False)
             result = await browser_agent.run()
             last = result.last_action()
             if "done" in last and "text" in last["done"]:
