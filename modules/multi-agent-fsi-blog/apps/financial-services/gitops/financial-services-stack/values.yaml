@@ -12,7 +12,8 @@ namespace: financial-services
 
 # Bedrock model used by direct Bedrock calls (agent Browser tasks, code-gen
 # inner Agent). LiteLLM handles most traffic; this is the fallback path.
-bedrockModelId: amazon.ergo-1.0
+# amazon.ergo-1.0 is only invocable through its global inference profile.
+bedrockModelId: global.amazon.ergo-1.0
 
 # ---------------------------------------------------------------------------
 # Agent definitions
