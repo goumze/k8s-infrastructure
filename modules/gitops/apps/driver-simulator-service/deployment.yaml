@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: driver-simulator-service
+  namespace: uber-lite
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: driver-simulator-service
+  template:
+    metadata:
+      labels:
+        app: driver-simulator-service
+    spec:
+      containers:
+        - name: driver-simulator-service
+          image: driver-simulator-service
+          ports:
+            - containerPort: 8081
+          readinessProbe:
+            tcpSocket:
+              port: 8081
+            initialDelaySeconds: 15
+          livenessProbe:
+            tcpSocket:
+              port: 8081
+            initialDelaySeconds: 30

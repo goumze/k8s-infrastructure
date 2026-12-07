@@ -7,6 +7,7 @@ on:
     paths:
       - "main/**"
       - "modules/**"
+      - "uber_lite/**"
       - ".github/workflows/terraform.yml"
   workflow_dispatch:
     inputs:
@@ -95,3 +96,95 @@ jobs:
 
       - name: Destroy Terraform
         run: terraform destroy -input=false -auto-approve
+
+  # One matrix leg per microservice; the legs run in parallel. Each builds the
+  # service's Dockerfile (Maven build runs inside the image) and pushes it to its ECR repo.
+  build-push:
+    name: Build and push ${{ matrix.service }}
+    needs: terraform
+    if: github.ref == 'refs/heads/feature/uber_lite_kafka_k8s' && inputs.destroy != true
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - driver-simulator-service
+          - matching-engine-service
+          - websocket-edge-service
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+
+      - name: Log in to Amazon ECR
+        id: ecr-login
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # ECR tags are IMMUTABLE, so an existing tag for this commit is reused rather than pushed again.
+      - name: Build and push image
+        env:
+          REGISTRY: ${{ steps.ecr-login.outputs.registry }}
+          SERVICE: ${{ matrix.service }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          IMAGE="$REGISTRY/$SERVICE:$IMAGE_TAG"
+          if aws ecr describe-images --repository-name "$SERVICE" --image-ids imageTag="$IMAGE_TAG" >/dev/null 2>&1; then
+            echo "$IMAGE already exists; skipping build"
+            exit 0
+          fi
+          docker build -t "$IMAGE" "uber_lite/$SERVICE"
+          docker push "$IMAGE"
+
+  # Points each service's Kustomize overlay at the new image and commits it. Argo CD
+  # (automated sync, self-heal) reconciles the EKS cluster from that commit.
+  update-gitops:
+    name: Update GitOps manifests for Argo CD
+    needs: build-push
+    if: github.ref == 'refs/heads/feature/uber_lite_kafka_k8s' && inputs.destroy != true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+
+      - name: Point manifests at new images
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          for service in driver-simulator-service matching-engine-service websocket-edge-service; do
+            uri=$(aws ecr describe-repositories --repository-names "$service" --query 'repositories[0].repositoryUri' --output text)
+            file="modules/gitops/apps/$service/kustomization.yaml"
+            sed -i -E "s|^(\s*newName:).*|\1 $uri|; s|^(\s*newTag:).*|\1 $IMAGE_TAG|" "$file"
+          done
+
+      - name: Commit and push manifests
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add modules/gitops/apps
+          if git diff --cached --quiet; then
+            echo "Manifests already reference $IMAGE_TAG"
+            exit 0
+          fi
+          git commit -m "Deploy uber_lite images ${IMAGE_TAG:0:7}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

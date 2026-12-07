@@ -8,3 +8,9 @@ basePath: modules/gitops
 
 # Override with a registered EKS cluster ARN for the managed Argo CD capability.
 destinationServer: https://kubernetes.default.svc
+
+# uber_lite microservices; each gets an Argo CD Application from basePath/apps/<name>.
+uberLiteServices:
+  - driver-simulator-service
+  - matching-engine-service
+  - websocket-edge-service

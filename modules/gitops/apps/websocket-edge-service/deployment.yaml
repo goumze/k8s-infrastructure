@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: websocket-edge-service
+  namespace: uber-lite
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: websocket-edge-service
+  template:
+    metadata:
+      labels:
+        app: websocket-edge-service
+    spec:
+      containers:
+        - name: websocket-edge-service
+          image: websocket-edge-service
+          ports:
+            - containerPort: 8083
+          readinessProbe:
+            tcpSocket:
+              port: 8083
+            initialDelaySeconds: 15
+          livenessProbe:
+            tcpSocket:
+              port: 8083
+            initialDelaySeconds: 30

@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: matching-engine-service
+  namespace: uber-lite
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: matching-engine-service
+  template:
+    metadata:
+      labels:
+        app: matching-engine-service
+    spec:
+      containers:
+        - name: matching-engine-service
+          image: matching-engine-service
+          ports:
+            - containerPort: 8082
+          readinessProbe:
+            tcpSocket:
+              port: 8082
+            initialDelaySeconds: 15
+          livenessProbe:
+            tcpSocket:
+              port: 8082
+            initialDelaySeconds: 30
