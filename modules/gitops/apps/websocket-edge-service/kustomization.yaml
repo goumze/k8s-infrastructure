@@ -5,5 +5,5 @@ resources:
   - service.yaml
 images:
   - name: websocket-edge-service
-    newName: websocket-edge-service
-    newTag: bootstrap
+    newName: 251850081286.dkr.ecr.ap-south-1.amazonaws.com/websocket-edge-service
+    newTag: 1ad5f575fc78728073f585a6080fd5b6e39bf72a
