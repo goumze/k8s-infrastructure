@@ -1,3 +1,5 @@
+data "aws_region" "current" {}
+
 resource "aws_msk_cluster" "main" {
   cluster_name = var.cluster_name
   # The ".kraft" suffix selects KRaft metadata mode instead of ZooKeeper.
@@ -62,4 +64,15 @@ resource "aws_vpc_security_group_egress_rule" "all" {
   security_group_id = aws_security_group.brokers.id
   cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "-1"
+}
+
+module "kafka_topic" {
+  source   = "../kafka_topic"
+  for_each = var.topics
+
+  name               = each.key
+  partitions         = each.value.partitions
+  replication_factor = each.value.replication_factor
+  config             = each.value.config
+  depends_on = [aws_msk_cluster.main, aws_security_group.brokers]
 }

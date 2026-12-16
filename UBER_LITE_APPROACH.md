@@ -51,7 +51,7 @@ flowchart LR
         T1[["driver-locations<br/>H3 res-3 partitioning"]]
         T2[["rider-requests"]]
         T3[["match-results"]]
-        CL[["changelog-driver-store"]]
+        CL[["uber-lite-matching-driver-store-changelog"]]
     end
 
     D -->|location updates| EDGE
@@ -73,7 +73,7 @@ flowchart LR
 | Substack layer | Our implementation |
 |---|---|
 | Ingestion | Simulator and/or edge gateway produce to `driver-locations` and `rider-requests` via `KafkaTemplate`. A custom partitioner or `StreamPartitioner` keys by H3 cell (res 3). |
-| Processing (matching) | Kafka Streams topology in the matching engine. Driver state in a RocksDB store backed by `changelog-driver-store`. Punctuation handles stale-driver purge and match timeouts. |
+| Processing (matching) | Kafka Streams topology in the matching engine. Driver state in a RocksDB store backed by `uber-lite-matching-driver-store-changelog`. Punctuation handles stale-driver purge and match timeouts. |
 | Query | Interactive queries against the state store for "nearby drivers" lookups. |
 | Delivery | Edge gateway consumes `match-results` with `@KafkaListener`, pushes via STOMP/WebSocket. Pause and resume are used for slow consumers. |
 | Observability | Actuator and Micrometer endpoints per service, scraped by Prometheus. See section 8. |
@@ -114,7 +114,7 @@ The user confirmed these gaps are intentional and will be provisioned after the 
 | Client config: `security.protocol=SASL_SSL`, `sasl.mechanism=AWS_MSK_IAM` | Spring `application.yml` in each service |
 | `KAFKA_BOOTSTRAP_SERVERS` env var (value from `bootstrap_brokers_sasl_iam` output in `modules/kafka_cluster/outputs.tf`) | Deployment manifests under `modules/gitops/apps/*` |
 | IAM permissions (`kafka-cluster:*`) for node role or per-service IRSA roles | Terraform (IRSA needs `modules/cluster/eks_oidc_provider.tf`, which exists) |
-| Topics `driver-locations`, `rider-requests`, `match-results`, `changelog-driver-store` | Terraform (or created by the app at startup, to be decided) |
+| Topics `driver-locations`, `rider-requests`, `match-results`, `uber-lite-matching-driver-store-changelog` | Terraform: `modules/kafka_cluster/topics.tf` (topic data) and `modules/kafka_topic` (resource), created by `kafka_cluster/main.tf` with `for_each`. EKS pods reach MSK on port 9098 directly. Apply the MSK cluster before the topics. |
 | Actuator Prometheus endpoint exposure | `application.yml` in each service (currently only `health,info`) |
 
 ### Notes on existing state
@@ -250,7 +250,7 @@ flowchart TB
 ## 11. Open Questions
 
 1. Grafana: self-hosted alongside Prometheus, or AMG?
-2. Topic creation: Terraform-managed or created by the app at startup?
+2. Topic creation: Terraform-managed (decided; see section 5).
 3. Confirm the exact service names and folder names under `uber_lite\`.
 4. Will the simulator run in-cluster as a service or as a local tool?
 5. Should MSK open monitoring be enabled now, or once Prometheus is deployed?

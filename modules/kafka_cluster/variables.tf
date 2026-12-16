@@ -38,3 +38,42 @@ variable "client_security_group_id" {
   description = "Security group of workloads allowed to reach brokers on port 9098."
   type        = string
 }
+
+variable "topics" {
+  description = "Kafka topics to create on MSK, keyed by topic name. Each entry creates one module.kafka_topic instance."
+  type = map(object({
+    partitions         = number
+    replication_factor = optional(number, 3)
+    config             = optional(map(string), {})
+  }))
+  default = {
+    # Driver locations are partitioned by H3 res-3 cell. The changelog must
+    # have the same partition count as its source topic for Kafka Streams.
+    "driver-locations" = {
+      partitions = 12
+      config = {
+        "retention.ms" = "3600000" # 1 hour; stale driver locations are not useful
+      }
+    }
+    "rider-requests" = {
+      partitions = 6
+      config = {
+        "retention.ms" = "86400000" # 1 day
+      }
+    }
+    "match-results" = {
+      partitions = 6
+      config = {
+        "retention.ms" = "86400000" # 1 day
+      }
+    }
+    # Kafka Streams changelog named <application.id>-<store>-changelog
+    # (application.id "uber-lite-matching", store "driver-store").
+    "uber-lite-matching-driver-store-changelog" = {
+      partitions = 12
+      config = {
+        "cleanup.policy" = "compact"
+      }
+    }
+  }
+}
