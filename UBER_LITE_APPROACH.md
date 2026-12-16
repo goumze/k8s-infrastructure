@@ -284,7 +284,7 @@ flowchart TB
 | 12 | Consumer group IDs are `uber-lite-matching` (Streams `application.id`) and `uber-lite-websocket-edge`. Apps must use these exact values. | Decided (user) |
 | 13 | Manual offset commits: `enable.auto.commit=false` in each consuming app. IAM grants `AlterGroup` for commits. | Decided |
 | 14 | Terraform creates the `uber-lite` namespace and ServiceAccounts, and the Pod Identity associations, before Argo CD syncs. Argo keeps `CreateNamespace=true`. | Decided |
-| 15 | IAM for the Terraform identity that manages topics and Pod Identity associations (`eks:CreatePodIdentityAssociation`, `iam:PassRole`) is deferred. | Deferred (user) |
+| 15 | The Terraform identity keeps its existing admin-level access. It needs `eks:CreatePodIdentityAssociation`, `iam:PassRole`, and MSK topic admin rights. No scoped policy is written for now. Pod roles stay limited to produce, consume, and commit. | Decided (user) |
 | 16 | Pod Identity over IRSA: the role trusts the service principal `pods.eks.amazonaws.com`, so roles are reusable across clusters, need no OIDC trust edits, and support session tags. Auto Mode includes the Pod Identity agent, so no add-on is needed. Not usable on Fargate. | Decided (user) |
 
 ---
