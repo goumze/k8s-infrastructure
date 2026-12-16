@@ -13,6 +13,7 @@ spec:
       labels:
         app: websocket-edge-service
     spec:
+      serviceAccountName: websocket-edge-service
       containers:
         - name: websocket-edge-service
           image: websocket-edge-service

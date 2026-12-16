@@ -13,6 +13,7 @@ spec:
       labels:
         app: driver-simulator-service
     spec:
+      serviceAccountName: driver-simulator-service
       containers:
         - name: driver-simulator-service
           image: driver-simulator-service

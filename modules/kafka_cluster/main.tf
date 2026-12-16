@@ -74,5 +74,5 @@ module "kafka_topic" {
   partitions         = each.value.partitions
   replication_factor = each.value.replication_factor
   config             = each.value.config
-  depends_on = [aws_msk_cluster.main, aws_security_group.brokers]
+  depends_on         = [aws_msk_cluster.main, aws_security_group.brokers]
 }

@@ -13,6 +13,7 @@ spec:
       labels:
         app: matching-engine-service
     spec:
+      serviceAccountName: matching-engine-service
       containers:
         - name: matching-engine-service
           image: matching-engine-service

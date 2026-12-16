@@ -39,6 +39,46 @@ variable "client_security_group_id" {
   type        = string
 }
 
+variable "oidc_provider_arn" {
+  description = "EKS OIDC provider ARN, used as the trust principal for pod IRSA roles."
+  type        = string
+}
+
+variable "oidc_issuer_url" {
+  description = "EKS OIDC issuer URL (https://...), used for the IRSA sub/aud conditions."
+  type        = string
+}
+
+variable "namespace" {
+  description = "Kubernetes namespace the application pods run in."
+  type        = string
+  default     = "uber-lite"
+}
+
+variable "kafka_clients" {
+  description = "Pod ServiceAccounts that need MSK IAM access, keyed by ServiceAccount name. Each gets its own IRSA role."
+  type = map(object({
+    produce_topics  = optional(list(string), [])
+    consume_topics  = optional(list(string), [])
+    consumer_groups = optional(list(string), [])
+  }))
+  default = {
+    "driver-simulator-service" = {
+      produce_topics = ["driver-locations"]
+    }
+    "matching-engine-service" = {
+      consume_topics  = ["driver-locations", "rider-requests"]
+      produce_topics  = ["match-results", "uber-lite-matching-driver-store-changelog"]
+      consumer_groups = ["uber-lite-matching"]
+    }
+    "websocket-edge-service" = {
+      produce_topics  = ["driver-locations", "rider-requests"]
+      consume_topics  = ["match-results"]
+      consumer_groups = ["uber-lite-websocket-edge"]
+    }
+  }
+}
+
 variable "topics" {
   description = "Kafka topics to create on MSK, keyed by topic name. Each entry creates one module.kafka_topic instance."
   type = map(object({

@@ -2,7 +2,38 @@
 
 This document summarises the analysis, decisions, and planned approach for building the Uber-Lite geo-spatial matchmaking system on the existing AWS infrastructure (MSK, EKS with managed Argo CD, ECR, Terraform).
 
-Status: **analysis only. No application code, infrastructure, or CI has been changed.**
+Status: **Infrastructure stage in progress. Application code not started.** See section 0 for the stage tracker.
+
+---
+
+## 0. Stage Tracker (Memory File)
+
+This section is the working memory for the project. Update it whenever a stage changes state.
+
+| Stage | Scope | Status |
+|---|---|---|
+| S0 | Analysis, feasibility, architecture (sections 1 to 9) | Done |
+| S1 | Kafka topics as Terraform (`for_each` over `var.topics`) | Done (validated, not applied) |
+| S2 | Pod-level MSK IAM: per-ServiceAccount IRSA roles, namespace and ServiceAccounts, `serviceAccountName` in Deployments | Done (validated, not applied) |
+| S3 | Apply cluster, then topics, then IAM roles and ServiceAccounts (`terraform apply`) | Pending (user) |
+| S4 | Simulator service: MSK IAM client config, producer to `driver-locations` | Not started |
+| S5 | Matching engine: Kafka Streams (`application.id=uber-lite-matching`), H3, RocksDB, changelog, `enable.auto.commit=false` | Not started |
+| S6 | Edge gateway: WebSocket/STOMP, consumer group `uber-lite-websocket-edge`, manual commits | Not started |
+| S7 | Actuator Prometheus endpoint, Micrometer Kafka metrics | Not started |
+| S8 | Observability: MSK open monitoring, kube-prometheus-stack, ServiceMonitors, Grafana | Not started |
+| S9 | Validation: local docker-compose Kafka, Argo CD deploy, load test | Not started |
+
+### Change log
+
+| Date | Stage | Change |
+|---|---|---|
+| 2026-12-16 | S0 | Mermaid diagrams in sections 3 and 9 quoted so they render. |
+| 2026-12-16 | S1 | Created `modules/kafka_topic` (single topic) and `modules/kafka_cluster/providers.tf` (Mongey `kafka` provider, MSK IAM). `modules/kafka_cluster/main.tf` calls `module "kafka_topic"` with `for_each = var.topics`. The `topics` variable is in `modules/kafka_cluster/variables.tf`. `topics.tf` is empty. |
+| 2026-12-16 | S1 | Changelog topic renamed to `uber-lite-matching-driver-store-changelog`, following Kafka Streams `<application.id>-<store>-changelog`. |
+| 2026-12-16 | S2 | Added `modules/kafka_cluster/iam.tf`: one IRSA role per `kafka_clients` entry, trusted only by `system:serviceaccount:uber-lite:<name>`. Outputs `kafka_client_role_arns`. |
+| 2026-12-16 | S2 | Added `main/kafka_clients.tf`: creates the `uber-lite` namespace and annotated ServiceAccounts. Wired OIDC inputs in `main/main.tf`. |
+| 2026-12-16 | S2 | Added `serviceAccountName` to the three `modules/gitops/apps/*/deployment.yaml` files. |
+| 2026-12-16 | S1, S2 | `terraform validate` passes for `modules/kafka_cluster`. `terraform fmt -check` is clean. The `main/` stack has not been validated. |
 
 ---
 
@@ -113,8 +144,9 @@ The user confirmed these gaps are intentional and will be provisioned after the 
 | `com.uber:h3` library | Matching engine, simulator (if it computes cells) |
 | Client config: `security.protocol=SASL_SSL`, `sasl.mechanism=AWS_MSK_IAM` | Spring `application.yml` in each service |
 | `KAFKA_BOOTSTRAP_SERVERS` env var (value from `bootstrap_brokers_sasl_iam` output in `modules/kafka_cluster/outputs.tf`) | Deployment manifests under `modules/gitops/apps/*` |
-| IAM permissions (`kafka-cluster:*`) for node role or per-service IRSA roles | Terraform (IRSA needs `modules/cluster/eks_oidc_provider.tf`, which exists) |
-| Topics `driver-locations`, `rider-requests`, `match-results`, `uber-lite-matching-driver-store-changelog` | Terraform: `modules/kafka_cluster/topics.tf` (topic data) and `modules/kafka_topic` (resource), created by `kafka_cluster/main.tf` with `for_each`. EKS pods reach MSK on port 9098 directly. Apply the MSK cluster before the topics. |
+| ~~Pod IAM access (`kafka-cluster:*`) per service~~ | **Done in S2 (Terraform, not applied).** App-side config pending in S4 to S6. Terraform: `modules/kafka_cluster/iam.tf` creates one IRSA role per ServiceAccount from the `kafka_clients` variable. `main/kafka_clients.tf` creates the `uber-lite` namespace and ServiceAccounts annotated with the role ARNs. Each deployment sets `serviceAccountName`. Produce and consume topics and consumer groups are granted per client. `AlterGroup` allows offset commits. Apps must set `enable.auto.commit=false` and commit manually. Group IDs must match `kafka_clients` (`uber-lite-matching`, `uber-lite-websocket-edge`). |
+
+| ~~Topics~~ **Done in S1 (Terraform, not applied).** `driver-locations`, `rider-requests`, `match-results`, `uber-lite-matching-driver-store-changelog`. Data lives in `var.topics` in `modules/kafka_cluster/variables.tf`. Resource is `modules/kafka_topic`, called with `for_each` from `kafka_cluster/main.tf`. EKS pods reach MSK on port 9098 directly. Apply the MSK cluster before the topics. |
 | Actuator Prometheus endpoint exposure | `application.yml` in each service (currently only `health,info`) |
 
 ### Notes on existing state
@@ -190,8 +222,8 @@ Matches the course's in-cluster approach and the user's stated preference.
 flowchart TB
     subgraph Phase0["Phase 0: Infra gaps (user-managed Terraform)"]
         G1["Enable MSK open monitoring"]
-        G2["IAM policy kafka-cluster:* for node or IRSA roles"]
-        G3["Provision topics"]
+        G2["Per-service IRSA roles with MSK IAM policy (done in S2, not applied)"]
+        G3["Provision topics (done in S1, not applied)"]
     end
 
     subgraph Phase1["Phase 1: Application logic"]
@@ -244,6 +276,14 @@ flowchart TB
 | 5 | Leave `terraform.yml` to the user. | Decided |
 | 6 | Observability: self-hosted Prometheus. | Decided by user, with Grafana choice to confirm |
 | 7 | Build order: simulator first, then matching engine, then edge gateway. | Recommended, pending confirmation |
+| 8 | Topics are created by Terraform with `for_each` over `var.topics`, which lives in `modules/kafka_cluster/variables.tf`. | Decided (user) |
+| 9 | Changelog topic name is `uber-lite-matching-driver-store-changelog`, per Kafka Streams naming. | Decided |
+| 10 | Pod access uses one IRSA role per ServiceAccount, not the node role. | Decided |
+| 11 | Pods connect to MSK directly on port 9098. Apply the cluster before the topics and IAM. | Decided (user) |
+| 12 | Consumer group IDs are `uber-lite-matching` (Streams `application.id`) and `uber-lite-websocket-edge`. Apps must use these exact values. | Decided (user) |
+| 13 | Manual offset commits: `enable.auto.commit=false` in each consuming app. IAM grants `AlterGroup` for commits. | Decided |
+| 14 | Terraform creates the `uber-lite` namespace and ServiceAccounts, so IRSA exists before Argo CD syncs. Argo keeps `CreateNamespace=true`. | Decided |
+| 15 | IAM for the Terraform identity that manages topics is deferred. | Deferred (user) |
 
 ---
 
@@ -265,5 +305,8 @@ flowchart TB
 - Full contents of the reference repo lessons (fetched output was truncated).
 - Exact Micrometer class names for Kafka Streams binding in spring-kafka.
 - Maven image tag `maven:3.9-eclipse-temurin-25` in the Dockerfiles.
+- Full `terraform plan` and `apply` for the new topic and IAM resources. Only `validate` and `fmt` were run. The `main/` stack has not been validated.
+- The IDE error at `modules/kafka_cluster/main.tf` line 71 (`for_each = var.topics`) is still unconfirmed. Validation passes.
+- Whether the Mongey `kafka` provider needs the cluster to exist at plan time (it reads bootstrap brokers from the MSK resource).
 
 These should be checked against current documentation before implementation.

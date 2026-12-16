@@ -28,8 +28,10 @@ module "kafka_cluster" {
   vpc_id                   = module.network.vpc_id
   subnet_ids               = module.network.msk_subnet_ids
   client_security_group_id = module.network.node_security_group_id
+  oidc_provider_arn        = module.cluster.oidc_provider_arn
+  oidc_issuer_url          = module.cluster.oidc_issuer_url
 
-  depends_on = [module.network]
+  depends_on = [module.network, module.cluster]
 }
 
 module "ecr" {
