@@ -16,6 +16,14 @@ resource "aws_msk_cluster" "main" {
         volume_size = var.ebs_volume_size_gb
       }
     }
+
+    # Public access must be turned on as an update: AWS rejects it at creation.
+    # Brokers get public endpoints on port 9098, still gated by IAM SASL.
+    connectivity_info {
+      public_access {
+        type = "SERVICE_PROVIDED_EIPS"
+      }
+    }
   }
 
   client_authentication {
@@ -51,6 +59,15 @@ resource "aws_vpc_security_group_ingress_rule" "clients_iam" {
   to_port                      = 9098
   ip_protocol                  = "tcp"
   description                  = "Kafka clients over IAM SASL/TLS"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "public_iam" {
+  security_group_id = aws_security_group.brokers.id
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = 9098
+  to_port           = 9098
+  ip_protocol       = "tcp"
+  description       = "Public Kafka clients over IAM SASL/TLS (topic apply from GitHub Actions)"
 }
 
 resource "aws_vpc_security_group_ingress_rule" "brokers_self" {

@@ -34,6 +34,8 @@ This section is the working memory for the project. Update it whenever a stage c
 | 2026-12-16 | S2 | Added `main/kafka_clients.tf`: creates the `uber-lite` namespace and ServiceAccounts. Wired OIDC inputs in `main/main.tf`. |
 | 2026-12-16 | S2 | Switched pod IAM from IRSA to EKS Pod Identity. `iam.tf` trusts `pods.eks.amazonaws.com`. `kafka_clients.tf` adds `aws_eks_pod_identity_association` per client, and ServiceAccount annotations are removed. OIDC inputs and `namespace` removed from `kafka_cluster`. Auto Mode includes the agent. |
 | 2026-12-16 | S2 | Added `serviceAccountName` to the three `modules/gitops/apps/*/deployment.yaml` files. |
+| 2026-12-16 | S3 | Topic apply from GitHub Actions timed out on the private broker IPs (`10.0.13.201:9098`). Chose option 3a: MSK subnets moved to the public route table (`modules/network/msk_subnets.tf`, private route table removed). `modules/kafka_cluster/main.tf` adds `connectivity_info` public access (update only, AWS rejects it at creation) and a public ingress rule on 9098 from `0.0.0.0/0`. The Kafka provider in `providers.tf` uses the public bootstrap string. `main/` validates. |
+| 2026-12-16 | S3 | Security trade-off: brokers are reachable from the internet on 9098, protected only by IAM SASL/TLS. Revisit with a self-hosted runner inside the VPC (option 1) and remove the public access. |
 | 2026-12-16 | S1, S2 | `terraform validate` passes for `modules/kafka_cluster` and `main/`. `terraform fmt -check` is clean. Removed `depends_on` from `module "kafka_cluster"` in `main/main.tf`. Terraform rejects `depends_on` on a module that declares providers. |
 
 ---
@@ -280,7 +282,7 @@ flowchart TB
 | 8 | Topics are created by Terraform with `for_each` over `var.topics`, which lives in `modules/kafka_cluster/variables.tf`. | Decided (user) |
 | 9 | Changelog topic name is `uber-lite-matching-driver-store-changelog`, per Kafka Streams naming. | Decided |
 | 10 | Pod access uses one EKS Pod Identity role per ServiceAccount, not the node role. Replaces the earlier IRSA choice. | Decided (user) |
-| 11 | Pods connect to MSK directly on port 9098. Apply the cluster before the topics and IAM. | Decided (user) |
+| 11 | Topic apply runs on GitHub Actions, outside the VPC. Brokers have public access (`SERVICE_PROVIDED_EIPS`) and the Kafka provider uses `bootstrap_brokers_public_sasl_iam`. MSK subnets route to the internet gateway. Pods keep the private bootstrap string. Apply the cluster before the topics and IAM. | Decided (user) |
 | 12 | Consumer group IDs are `uber-lite-matching` (Streams `application.id`) and `uber-lite-websocket-edge`. Apps must use these exact values. | Decided (user) |
 | 13 | Manual offset commits: `enable.auto.commit=false` in each consuming app. IAM grants `AlterGroup` for commits. | Decided |
 | 14 | Terraform creates the `uber-lite` namespace and ServiceAccounts, and the Pod Identity associations, before Argo CD syncs. Argo keeps `CreateNamespace=true`. | Decided |
