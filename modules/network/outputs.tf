@@ -20,6 +20,12 @@ output "msk_subnet_ids" {
     aws_subnet.msk_2.id,
     aws_subnet.msk_3.id,
   ]
+  # Wait for the public route associations so MSK sees public subnets on update.
+  depends_on = [
+    aws_route_table_association.msk_1,
+    aws_route_table_association.msk_2,
+    aws_route_table_association.msk_3,
+  ]
 }
 
 output "vpc_id" {

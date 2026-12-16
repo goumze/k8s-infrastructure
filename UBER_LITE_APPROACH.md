@@ -36,6 +36,7 @@ This section is the working memory for the project. Update it whenever a stage c
 | 2026-12-16 | S2 | Added `serviceAccountName` to the three `modules/gitops/apps/*/deployment.yaml` files. |
 | 2026-12-16 | S3 | Topic apply from GitHub Actions timed out on the private broker IPs (`10.0.13.201:9098`). Chose option 3a: MSK subnets moved to the public route table (`modules/network/msk_subnets.tf`, private route table removed). `modules/kafka_cluster/main.tf` adds `connectivity_info` public access (update only, AWS rejects it at creation) and a public ingress rule on 9098 from `0.0.0.0/0`. The Kafka provider in `providers.tf` uses the public bootstrap string. `main/` validates. |
 | 2026-12-16 | S3 | Security trade-off: brokers are reachable from the internet on 9098, protected only by IAM SASL/TLS. Revisit with a self-hosted runner inside the VPC (option 1) and remove the public access. |
+| 2026-12-16 | S3 | Apply failed with `BadRequestException: only clusters with all public subnets support public access`. Cause: the cluster updated before the MSK subnets' route-table associations changed. Fix: `modules/network/outputs.tf` `msk_subnet_ids` now has `depends_on` on the three `aws_route_table_association.msk_*`. Next apply should pass without a targeted two-step. |
 | 2026-12-16 | S1, S2 | `terraform validate` passes for `modules/kafka_cluster` and `main/`. `terraform fmt -check` is clean. Removed `depends_on` from `module "kafka_cluster"` in `main/main.tf`. Terraform rejects `depends_on` on a module that declares providers. |
 
 ---
