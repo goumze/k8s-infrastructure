@@ -1,31 +1,19 @@
 locals {
-  oidc_host        = replace(var.oidc_issuer_url, "https://", "")
   topic_arn_prefix = replace(aws_msk_cluster.main.arn, ":cluster/", ":topic/")
   group_arn_prefix = replace(aws_msk_cluster.main.arn, ":cluster/", ":group/")
 }
 
-# One IRSA role per pod ServiceAccount, trusted only by that ServiceAccount.
+# One EKS Pod Identity role per pod ServiceAccount. The trust policy names the
+# EKS Pod Identity service principal. The aws_eks_pod_identity_association in
+# main/kafka_clients.tf binds each role to its ServiceAccount, so no
+# ServiceAccount-specific conditions are needed here.
 data "aws_iam_policy_document" "kafka_client_assume" {
-  for_each = var.kafka_clients
-
   statement {
-    actions = ["sts:AssumeRoleWithWebIdentity"]
+    actions = ["sts:AssumeRole", "sts:TagSession"]
 
     principals {
-      type        = "Federated"
-      identifiers = [var.oidc_provider_arn]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "${local.oidc_host}:sub"
-      values   = ["system:serviceaccount:${var.namespace}:${each.key}"]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "${local.oidc_host}:aud"
-      values   = ["sts.amazonaws.com"]
+      type        = "Service"
+      identifiers = ["pods.eks.amazonaws.com"]
     }
   }
 }
@@ -34,7 +22,7 @@ resource "aws_iam_role" "kafka_client" {
   for_each = var.kafka_clients
 
   name               = "${var.cluster_name}-${each.key}"
-  assume_role_policy = data.aws_iam_policy_document.kafka_client_assume[each.key].json
+  assume_role_policy = data.aws_iam_policy_document.kafka_client_assume.json
 }
 
 data "aws_iam_policy_document" "kafka_client" {

@@ -9,6 +9,6 @@ output "bootstrap_brokers_sasl_iam" {
 }
 
 output "kafka_client_role_arns" {
-  description = "IRSA role ARN per pod ServiceAccount name, for the eks.amazonaws.com/role-arn annotation."
+  description = "Pod Identity role ARN per pod ServiceAccount name, used by aws_eks_pod_identity_association."
   value       = { for name, role in aws_iam_role.kafka_client : name => role.arn }
 }
