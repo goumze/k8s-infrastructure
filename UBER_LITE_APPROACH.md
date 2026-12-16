@@ -37,8 +37,8 @@ Reference architecture from the Substack course (four layers), mapped to our thr
 ```mermaid
 flowchart LR
     subgraph Clients
-        D[Driver apps / simulator]
-        R[Rider apps]
+        D["Driver apps / simulator"]
+        R["Rider apps"]
     end
 
     subgraph EKS["EKS (namespace uber-lite, Argo CD managed)"]
@@ -48,10 +48,10 @@ flowchart LR
     end
 
     subgraph MSK["Amazon MSK (IAM SASL, TLS)"]
-        T1[[driver-locations<br/>H3 res-3 partitioning]]
-        T2[[rider-requests]]
-        T3[[match-results]]
-        CL[[changelog-driver-store]]
+        T1[["driver-locations<br/>H3 res-3 partitioning"]]
+        T2[["rider-requests"]]
+        T3[["match-results"]]
+        CL[["changelog-driver-store"]]
     end
 
     D -->|location updates| EDGE
@@ -189,35 +189,35 @@ Matches the course's in-cluster approach and the user's stated preference.
 ```mermaid
 flowchart TB
     subgraph Phase0["Phase 0: Infra gaps (user-managed Terraform)"]
-        G1[Enable MSK open monitoring]
-        G2[IAM policy kafka-cluster:* for node or IRSA roles]
-        G3[Provision topics]
+        G1["Enable MSK open monitoring"]
+        G2["IAM policy kafka-cluster:* for node or IRSA roles"]
+        G3["Provision topics"]
     end
 
     subgraph Phase1["Phase 1: Application logic"]
-        P1A[Simulator service]
-        P1B[Matching engine: Kafka Streams + H3 + RocksDB]
-        P1C[Edge gateway: WebSocket/STOMP + consumers]
-        P1D[MSK IAM client config in each service]
+        P1A["Simulator service"]
+        P1B["Matching engine: Kafka Streams + H3 + RocksDB"]
+        P1C["Edge gateway: WebSocket/STOMP + consumers"]
+        P1D["MSK IAM client config in each service"]
     end
 
     subgraph Phase2["Phase 2: Deployment wiring"]
-        D1[KAFKA_BOOTSTRAP_SERVERS in Deployments]
-        D2[Actuator Prometheus endpoint]
-        D3[ServiceMonitor / PodMonitor]
+        D1["KAFKA_BOOTSTRAP_SERVERS in Deployments"]
+        D2["Actuator Prometheus endpoint"]
+        D3["ServiceMonitor / PodMonitor"]
     end
 
     subgraph Phase3["Phase 3: Observability"]
-        O1[Self-hosted Prometheus via kube-prometheus-stack]
-        O2[Grafana dashboards: broker, consumer lag, Streams, business]
-        O3[Alerts: lag, broker, Streams state]
+        O1["Self-hosted Prometheus via kube-prometheus-stack"]
+        O2["Grafana dashboards: broker, consumer lag, Streams, business"]
+        O3["Alerts: lag, broker, Streams state"]
     end
 
     subgraph Phase4["Phase 4: Validation"]
-        V1[Local run with docker-compose Kafka]
-        V2[Deploy via Argo CD and CI]
-        V3[Load test with simulator]
-        V4[Verify metrics and lag under load]
+        V1["Local run with docker-compose Kafka"]
+        V2["Deploy via Argo CD and CI"]
+        V3["Load test with simulator"]
+        V4["Verify metrics and lag under load"]
     end
 
     Phase0 --> Phase1
