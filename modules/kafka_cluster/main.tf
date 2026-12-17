@@ -17,11 +17,11 @@ resource "aws_msk_cluster" "main" {
       }
     }
 
-    # Public access must be turned on as an update: AWS rejects it at creation.
-    # Brokers get public endpoints on port 9098, still gated by IAM SASL.
+    # AWS rejects public access at creation, so it starts as DISABLED and is
+    # switched on in a later apply (see public_access_enabled).
     connectivity_info {
       public_access {
-        type = "SERVICE_PROVIDED_EIPS"
+        type = var.public_access_enabled ? "SERVICE_PROVIDED_EIPS" : "DISABLED"
       }
     }
   }
@@ -85,7 +85,7 @@ resource "aws_vpc_security_group_egress_rule" "all" {
 
 module "kafka_topic" {
   source   = "../kafka_topic"
-  for_each = var.topics
+  for_each = var.public_access_enabled ? var.topics : {}
 
   name               = each.key
   partitions         = each.value.partitions
