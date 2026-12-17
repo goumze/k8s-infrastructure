@@ -6,4 +6,4 @@ resources:
 images:
   - name: matching-engine-service
     newName: 251850081286.dkr.ecr.ap-south-1.amazonaws.com/matching-engine-service
-    newTag: 1ad5f575fc78728073f585a6080fd5b6e39bf72a
+    newTag: 3bdafab223925151e8c7ff2d4e4a13144495d584
