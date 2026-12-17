@@ -64,8 +64,8 @@ resource "aws_vpc_security_group_ingress_rule" "clients_iam" {
 resource "aws_vpc_security_group_ingress_rule" "public_iam" {
   security_group_id = aws_security_group.brokers.id
   cidr_ipv4         = "0.0.0.0/0"
-  from_port         = 9098
-  to_port           = 9098
+  from_port         = 9198
+  to_port           = 9198
   ip_protocol       = "tcp"
   description       = "Public Kafka clients over IAM SASL/TLS (topic apply from GitHub Actions)"
 }
