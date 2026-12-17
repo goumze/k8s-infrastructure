@@ -28,7 +28,7 @@ module "kafka_cluster" {
   vpc_id                   = module.network.vpc_id
   subnet_ids               = module.network.msk_subnet_ids
   client_security_group_id = module.network.node_security_group_id
-  public_access_enabled    = true
+  public_access_enabled    = false
 }
 
 module "ecr" {
