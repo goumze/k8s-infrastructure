@@ -43,6 +43,13 @@ spec:
         karpenter.sh/do-not-disrupt: "true"
     spec:
       serviceAccountName: financial-tools-mcp-sa
+      nodeSelector:
+        karpenter.sh/capacity-type: spot
+      tolerations:
+        - key: spot
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
       containers:
         - name: mcp-server
           image: "{{ .Values.images.registry }}/{{ .Values.images.mcpServer.repository }}:{{ .Values.images.mcpServer.tag }}"

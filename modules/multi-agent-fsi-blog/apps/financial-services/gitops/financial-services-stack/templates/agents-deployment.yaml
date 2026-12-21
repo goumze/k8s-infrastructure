@@ -119,6 +119,13 @@ spec:
         karpenter.sh/do-not-disrupt: "true"
     spec:
       serviceAccountName: {{ $sa }}
+      nodeSelector:
+        karpenter.sh/capacity-type: spot
+      tolerations:
+        - key: spot
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
       volumes:
         {{- include "fs.projectedToken" (dict "root" $) | nindent 8 }}
       containers:

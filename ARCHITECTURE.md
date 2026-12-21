@@ -1,6 +1,6 @@
 # Multi-Agent FSI Platform on EKS: Architecture
 
-This document covers the high-level design (HLD), low-level design (LLD), request workflow, observability, the split between Terraform-managed and KRO-managed resources, how AWS Resource Graph Definitions (RGDs) and KRO work, how Argo CD reconciles the application, and sample test results.
+This document covers the high-level design (HLD), low-level design (LLD), request workflow, observability, the split between Terraform-managed and KRO-managed resources, how AWS Resource Graph Definitions (RGDs) and KRO work, how Argo CD reconciles the application, sample test results, the role of Jaeger in tracing, and alternatives and trade-offs (including managed AWS options).
 
 - Cluster: `k8s-agentic-ai-cluster` (EKS, `ap-south-1`)
 - Infrastructure code: `main/` (root module) and `modules/` (child modules)
@@ -167,6 +167,33 @@ flowchart LR
 Log stream naming in the application group: `<instance-id>-application.var.log.containers.<pod>_<namespace>_<container>-<id>.log`. Each record is a JSON envelope with `log`, `time`, and `kubernetes.*` fields. Filter with `{ $.kubernetes.namespace_name = "financial-services" }`.
 
 Known issue: the API also exports logs over OTLP to `jaeger:4317`. Jaeger does not accept OTLP logs, so the API logs `StatusCode.UNIMPLEMENTED`. This is noise. Traces are not affected.
+
+### 2.5 Distributed tracing with Jaeger
+
+**Role.** Jaeger is the trace backend. It receives spans over OTLP, groups them by trace ID, and shows them in the UI as one call tree. One advisory request crosses agentgateway, `financial-api`, the advisor, three sub-agents, the MCP server, and LiteLLM. Logs show what each component did. Traces show where the 90 to 140 seconds went, and which hop failed or stalled. Metrics (Prometheus) show trends but not per-request paths.
+
+**Deployment (as built).**
+
+| Item | Value | Source |
+|---|---|---|
+| Image | `jaegertracing/all-in-one:1.62.0` (collector, query, and UI in one process) | `gitops/addons/agent-gateway-config/jaeger.yaml` |
+| Namespace | `agentgateway-system` | `jaeger.yaml` |
+| Ingest | OTLP gRPC on `:4317` (`COLLECTOR_OTLP_ENABLED=true`) | `jaeger.yaml` |
+| UI | Port `16686` on the ClusterIP Service. No route in the repo exposes it. | `jaeger.yaml` |
+| Storage | All-in-one default, in memory. No `SPAN_STORAGE_TYPE` is set, so traces are lost when the pod restarts. | `jaeger.yaml` |
+| Replicas and scheduling | 1 replica, `karpenter.sh/do-not-disrupt` annotation, requests 500m CPU and 1 Gi memory | `jaeger.yaml` |
+| Endpoint config | `telemetry.otlpEndpoint: http://jaeger.agentgateway-system.svc.cluster.local:4317` | `apps/financial-services/gitops/financial-services-stack/values.yaml` |
+
+**Span producers.**
+
+| Producer | How it emits spans | Source |
+|---|---|---|
+| agentgateway proxy | Frontend tracing policy, service name `agent-gateway`, adds `agent.identity` from the `x-agent-identity` header | `gitops/addons/agent-gateway-config/tracing-policy.yaml` |
+| `financial-api` | `opentelemetry-instrument` with Flask and requests instrumentation | `apps/financial-services/api/requirements.txt`, `Dockerfile` |
+| Advisor and sub-agents | `opentelemetry-instrument` with FastAPI, httpx, and botocore instrumentation | `apps/financial-services/agents/*/requirements.txt`, `Dockerfile` |
+| MCP server | `opentelemetry-instrument` with FastAPI instrumentation | `apps/financial-services/mcp-server/requirements.txt`, `Dockerfile` |
+
+The shared `fs.otelEnv` helper sets `OTEL_TRACES_EXPORTER=otlp` and `OTEL_EXPORTER_OTLP_ENDPOINT` from one Helm value. Changing the trace backend therefore needs a values change, not a code change. Metrics go through Prometheus, not OTLP. The API sets `metrics="none"` because multi-worker gunicorn would bind port 9464 once per worker.
 
 ---
 
@@ -513,3 +540,40 @@ Validation through the ALB returned 400.
 - The 118.5 s run had no matching log lines at first. The later 131.5 s run was fully logged.
 - Identity Center admin resources are destroyed in Terraform state. They still exist in AWS.
 - The ALB timeout change is not committed and will be reverted by Argo CD sync until it is committed.
+
+---
+
+## 8. Alternatives and trade-offs
+
+### 8.1 Tracing backend options
+
+Jaeger is the backend in this build. The alternatives below all accept OTLP, so the apps would not change.
+
+| Option | What it is | Fit for this app | Trade-off |
+|---|---|---|---|
+| **Jaeger all-in-one, in-cluster, in-memory** (current) | OSS collector, query, and UI in one pod | Simple to run. No AWS cost beyond node resources. Traces stay in the cluster. | Traces are lost on restart. One replica, no HA, no retention policy. The team patches and upgrades it. |
+| **Jaeger with durable storage** (Amazon OpenSearch Service or Cassandra as span store) | Production Jaeger topology | Keeps the same UI and OTLP endpoint and adds durability and retention. | Extra managed service cost and IAM or Pod Identity wiring. Index sizing and tuning. |
+| **AWS X-Ray** (through the ADOT collector or the X-Ray OTLP endpoint) | Managed trace store with a service map and console | Removes the Jaeger pod. Uses IAM, no storage to run. Matches the CloudWatch-centric logging already in place. | Different UI and query model. Billed per trace recorded and retrieved. Sampling rules move to X-Ray. Changes the OTLP endpoint, and possibly adds an ADOT collector. |
+| **CloudWatch Application Signals** | Auto-instrumented service and SLO metrics built on X-Ray traces | The `amazon-cloudwatch-observability` add-on already in `modules/cloudwatch_observability` can be extended to it. | Relies on ADOT auto-instrumentation, so less control over span attributes. Adds metric and trace cost. |
+| **Grafana Tempo** (S3 storage) with Grafana, or Amazon Managed Grafana | Trace store with Grafana UI | Pairs with Prometheus for one Grafana view of traces and metrics. | Tempo is self-managed (Amazon Managed Grafana does not run Tempo). Another stateful component, plus S3 lifecycle and IAM. |
+| **SaaS APM** (Datadog, Honeycomb) | Hosted backend | Fastest to set up, with strong analysis tooling. | Trace data leaves the AWS account. Per-host or per-event pricing. Needs an approved vendor review. |
+
+### 8.2 Why this build made these choices
+
+| Decision | Choice | Accepted trade-off |
+|---|---|---|
+| Trace backend | Jaeger in-cluster, on the standard OTLP protocol | No AWS-managed durability. The team operates it. Swapping backends later needs only the `telemetry.otlpEndpoint` value. |
+| Trace storage | In-memory (all-in-one default) | Traces are for debugging recent requests, not for audit. A restart clears them. |
+| Sampling | agentgateway `randomSampling: "true"` (every request sampled) | Fine at demo volume. Needs a sampling rate before production traffic. |
+| Metrics path | Prometheus scrape on `:9464`. The API sets `metrics="none"`. | Metrics are not exported over OTLP, which avoids the per-worker port clash. Two telemetry paths to run. |
+| Logs path | stdout to Fluent Bit and CloudWatch. OTLP log export is still configured. | The OTLP log export to Jaeger fails with `UNIMPLEMENTED` and adds noise (section 2.4). It should be disabled. |
+| Request model | Sub-agents called sequentially | Simple, and traces read in order. Latency is 90 to 140 s, which needs the 300 s ALB idle timeout and 180 s API timeout. |
+| Gateway | agentgateway for JWT authn and authz, per-agent authorization, and tracing | Extra proxy hop and CRDs to operate. Gives one policy and trace point for agent traffic. |
+| Model access | LiteLLM proxy in front of Bedrock | Shared keys, usage tracking, and one model endpoint. Adds a stateful component to run. |
+| Argo CD | Self-managed by default. AWS-managed capability optional (`enable_managed_argocd`). | Self-managed avoids a hard IAM Identity Center dependency. The team patches Argo CD itself. |
+| Agent resources | KRO and ACK claims for AgentCore (Memory, Browser, Code Interpreter) | Per-agent resources in Git. Overlaps with raw Terraform resources (section 4.3), so one set must be retired. |
+| Managed AWS services used | EKS (Auto Mode defaults), Pod Identity, Bedrock and AgentCore, CloudWatch Container Insights, ECR | Less to run. Costs are tied to usage. Some services are regional and newer, so availability needs checking per region. |
+| Self-hosted in cluster | Jaeger, Prometheus, LiteLLM, agentgateway, Argo CD (optional) | Full control and no per-service AWS charge. Each needs upgrades, backups, and capacity. Managed equivalents (AMP, Managed Grafana, X-Ray) would cut this work. |
+
+Swapping Jaeger for X-Ray is mostly an endpoint change. Swapping in-cluster Prometheus for Amazon Managed Service for Prometheus also needs a remote-write agent or collector. Either way, check cost, retention, and the query and UI tooling the team uses first.
+

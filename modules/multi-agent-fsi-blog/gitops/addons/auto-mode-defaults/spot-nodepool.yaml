@@ -1,0 +1,38 @@
+# Spot capacity for EKS Auto Mode. The built-in general-purpose and system
+# pools are on-demand only. Pods opt in with the `spot=true` toleration and the
+# `karpenter.sh/capacity-type: spot` nodeSelector, so platform components stay
+# on on-demand nodes. Spot nodes can be reclaimed with about 2 minutes' notice.
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: spot
+spec:
+  template:
+    spec:
+      nodeClassRef:
+        group: eks.amazonaws.com
+        kind: NodeClass
+        name: default
+      taints:
+        - key: spot
+          value: "true"
+          effect: NoSchedule
+      requirements:
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["spot"]
+        - key: eks.amazonaws.com/instance-category
+          operator: In
+          values: ["c", "m", "r"]
+        - key: eks.amazonaws.com/instance-cpu
+          operator: In
+          values: ["2", "4", "8"]
+        - key: kubernetes.io/arch
+          operator: In
+          values: ["amd64"]
+      expireAfter: 336h
+  limits:
+    cpu: "32"
+  disruption:
+    consolidationPolicy: WhenEmptyOrUnderutilized
+    consolidateAfter: 30s
