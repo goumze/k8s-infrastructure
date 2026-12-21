@@ -38,7 +38,7 @@ agents:
     role: orchestrator
     image:
       repository: financial-services-agents
-      tag: financial-advisor-c5fe1ac
+      tag: financial-advisor-df0d45b
     agentcore:
       memory: true
       browser: false
@@ -49,7 +49,7 @@ agents:
     role: specialist
     image:
       repository: financial-services-agents
-      tag: portfolio-analyst-c5fe1ac
+      tag: portfolio-analyst-df0d45b
     agentcore:
       memory: false
       browser: false
@@ -62,7 +62,7 @@ agents:
     role: specialist
     image:
       repository: financial-services-agents
-      tag: risk-assessment-c5fe1ac
+      tag: risk-assessment-df0d45b
     agentcore:
       memory: false
       browser: false
@@ -73,7 +73,7 @@ agents:
     role: specialist
     image:
       repository: financial-services-agents
-      tag: market-data-c5fe1ac
+      tag: market-data-df0d45b
     agentcore:
       memory: false
       browser: true
@@ -109,7 +109,7 @@ api:
     # Full image repository (for example the public ECR URI from Terraform). Empty = images.registry/repository.
     uri: ""
     repository: financial-services-api
-    tag: financial-api-c5fe1ac
+    tag: financial-api-df0d45b
 
 # Shared image config — the registry and MCP server image.
 images:
@@ -117,7 +117,7 @@ images:
   registry: 251850081286.dkr.ecr.ap-south-1.amazonaws.com
   mcpServer:
     repository: financial-services-agents
-    tag: financial-tools-mcp-c5fe1ac
+    tag: financial-tools-mcp-df0d45b
 
 # OpenTelemetry: agents, MCP server and API export traces (OTLP gRPC) to the
 # in-cluster Jaeger collector. Metrics are exposed on :9464 and scraped by Prometheus.
