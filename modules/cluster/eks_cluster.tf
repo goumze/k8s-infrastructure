@@ -2,12 +2,25 @@
 # EKS CLUSTER
 # ============================================================================
 
+# Control-plane log group, managed here so destroy removes it. EKS writes to it
+# once it exists. Created before the cluster and destroyed after it.
+resource "aws_cloudwatch_log_group" "control_plane" {
+  name                        = "/aws/eks/k8s-agentic-ai-cluster/cluster"
+  deletion_protection_enabled = false
+
+  tags = {
+    Name = "k8s-agentic-ai-cluster-control-plane-logs"
+  }
+}
+
 resource "aws_eks_cluster" "main" {
   name     = "k8s-agentic-ai-cluster"
   version  = var.cluster_version
   role_arn = var.cluster_role_arn
 
   bootstrap_self_managed_addons = var.bootstrap_self_managed_addons
+
+  depends_on = [aws_cloudwatch_log_group.control_plane]
 
   compute_config {
     enabled       = true

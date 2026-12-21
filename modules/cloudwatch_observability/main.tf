@@ -15,12 +15,14 @@ data "aws_eks_addon_version" "cloudwatch_observability" {
 }
 
 # Log groups are created up front so retention is managed by Terraform.
-# The add-on's agents write to these groups.
+# The add-on's agents write to these groups. Deletion protection is disabled
+# so `terraform destroy` removes the groups and all their events.
 resource "aws_cloudwatch_log_group" "container" {
   for_each = toset(["application", "dataplane", "host", "performance"])
 
-  name              = "/aws/containerinsights/${var.cluster_name}/${each.key}"
-  retention_in_days = var.log_retention_days
+  name                        = "/aws/containerinsights/${var.cluster_name}/${each.key}"
+  retention_in_days           = var.log_retention_days
+  deletion_protection_enabled = false
 
   tags = var.tags
 }
