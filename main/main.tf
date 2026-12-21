@@ -28,8 +28,6 @@ module "cloudwatch_observability" {
   cluster_version    = var.cluster_version
   log_retention_days = var.log_retention_days
   tags               = var.tags
-
-  depends_on = [module.cluster]
 }
 
 module "eks_capabilities" {

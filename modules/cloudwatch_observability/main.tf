@@ -19,7 +19,7 @@ data "aws_eks_addon_version" "cloudwatch_observability" {
 resource "aws_cloudwatch_log_group" "container" {
   for_each = toset(["application", "dataplane", "host", "performance"])
 
-  name              = "/aws/containers/${var.cluster_name}/${each.key}"
+  name              = "/aws/containerinsights/${var.cluster_name}/${each.key}"
   retention_in_days = var.log_retention_days
 
   tags = var.tags
