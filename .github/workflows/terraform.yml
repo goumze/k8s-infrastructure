@@ -123,8 +123,8 @@ jobs:
 
       # Identity Center is applied first (module.identity_center), then the managed
       # Argo CD capability, then the root apps that depend on kro/ACK.
-      # - name: Apply Terraform plan
-      #   run: terraform apply -input=false -auto-approve tfplan
+      - name: Apply Terraform plan
+        run: terraform apply -input=false -auto-approve tfplan
 
   # Runs after Terraform so the cluster exists before Argo CD deploys the new tags.
   # All six images build in parallel; the tag update waits for every build to succeed.
@@ -274,5 +274,5 @@ jobs:
       - name: Initialize Terraform
         run: terraform init -input=false
   
-      - name: Destroy Terraform
-        run: terraform destroy -input=false -auto-approve
+      # - name: Destroy Terraform
+      #   run: terraform destroy -input=false -auto-approve
