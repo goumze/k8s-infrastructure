@@ -7,6 +7,8 @@ metadata:
     alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":8080}]'
     alb.ingress.kubernetes.io/healthcheck-port: "15021"
     alb.ingress.kubernetes.io/healthcheck-path: /healthz/ready
+    # Sequential sub-agent calls can exceed the default 60s ALB idle timeout.
+    alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=300
 spec:
   ingressClassName: agentgateway-alb
   rules:
