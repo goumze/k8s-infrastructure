@@ -21,6 +21,17 @@ module "cluster" {
   depends_on = [module.iam, module.network]
 }
 
+module "cloudwatch_observability" {
+  source = "../modules/cloudwatch_observability"
+
+  cluster_name       = module.cluster.cluster_name
+  cluster_version    = var.cluster_version
+  log_retention_days = var.log_retention_days
+  tags               = var.tags
+
+  depends_on = [module.cluster]
+}
+
 module "eks_capabilities" {
   source = "../modules/eks_capabilities"
 

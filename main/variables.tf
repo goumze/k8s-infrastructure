@@ -113,6 +113,12 @@ variable "enable_cluster_autoscaling" {
   default     = true
 }
 
+variable "log_retention_days" {
+  description = "Retention in days for the CloudWatch container log groups"
+  type        = number
+  default     = 30
+}
+
 variable "tags" {
   description = "Common tags to apply to all resources"
   type        = map(string)
