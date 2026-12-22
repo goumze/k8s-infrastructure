@@ -3,6 +3,34 @@ spring:
     name: driver-simulator-service
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    security:
+      protocol: ${KAFKA_SECURITY_PROTOCOL:SASL_SSL}
+    properties:
+      sasl.mechanism: AWS_MSK_IAM
+      sasl.jaas.config: software.amazon.msk.auth.iam.IAMLoginModule required;
+      sasl.client.callback.handler.class: software.amazon.msk.auth.iam.IAMClientCallbackHandler
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: all
+      compression-type: lz4
+      properties:
+        linger.ms: 10
+        max.in.flight.requests.per.connection: 1
+        partitioner.class: com.uberlite.driversimulator.kafka.H3Partitioner
+        spring.json.add.type.headers: false
+
+simulator:
+  topic: driver-locations
+  driver-count: 20
+  h3-resolution: 7
+  step-degrees: 0.0005
+  tick-interval-ms: 1000
+  bounds:
+    min-lat: 37.70
+    max-lat: 37.82
+    min-lng: -122.52
+    max-lng: -122.36
 
 server:
   port: 8081

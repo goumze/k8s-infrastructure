@@ -2,7 +2,7 @@
 
 This document summarises the analysis, decisions, and planned approach for building the Uber-Lite geo-spatial matchmaking system on the existing AWS infrastructure (MSK, EKS with managed Argo CD, ECR, Terraform).
 
-Status: **Infrastructure stage in progress. Application code not started.** See section 0 for the stage tracker.
+Status: **Infrastructure stage in progress. Simulator (S4) implemented. Matching engine and edge gateway not started.** See section 0 for the stage tracker.
 
 ---
 
@@ -16,7 +16,7 @@ This section is the working memory for the project. Update it whenever a stage c
 | S1 | Kafka topics as Terraform (`for_each` over `var.topics`) | Done (validated, not applied) |
 | S2 | Pod-level MSK IAM: per-ServiceAccount EKS Pod Identity roles, namespace and ServiceAccounts, Pod Identity associations, `serviceAccountName` in Deployments | Done (validated, not applied) |
 | S3 | Apply cluster, then topics, then IAM roles and ServiceAccounts (`terraform apply`) | Pending (user) |
-| S4 | Simulator service: MSK IAM client config, producer to `driver-locations` | Not started |
+| S4 | Simulator service: MSK IAM client config, H3-keyed producer to `driver-locations` | Done (unit tests pass, not run against MSK) |
 | S5 | Matching engine: Kafka Streams (`application.id=uber-lite-matching`), H3, RocksDB, changelog, `enable.auto.commit=false` | Not started |
 | S6 | Edge gateway: WebSocket/STOMP, consumer group `uber-lite-websocket-edge`, manual commits | Not started |
 | S7 | Actuator Prometheus endpoint, Micrometer Kafka metrics | Not started |
@@ -38,6 +38,15 @@ This section is the working memory for the project. Update it whenever a stage c
 | 2026-12-16 | S3 | Security trade-off: brokers are reachable from the internet on 9198, protected only by IAM SASL/TLS. Revisit with a self-hosted runner inside the VPC (option 1) and remove the public access. |
 | 2026-12-16 | S3 | Apply failed with `BadRequestException: only clusters with all public subnets support public access`. Cause: the cluster updated before the MSK subnets' route-table associations changed. Fix: `modules/network/outputs.tf` `msk_subnet_ids` now has `depends_on` on the three `aws_route_table_association.msk_*`. Next apply should pass without a targeted two-step. |
 | 2026-12-16 | S1, S2 | `terraform validate` passes for `modules/kafka_cluster` and `main/`. `terraform fmt -check` is clean. Removed `depends_on` from `module "kafka_cluster"` in `main/main.tf`. Terraform rejects `depends_on` on a module that declares providers. |
+| 2026-12-16 | Infra | Spot capacity: added `main/spot_node_pool.tf`, a `karpenter.sh/v1` NodePool `spot` (weight 100, `capacity-type: spot`, `eks.amazonaws.com/default` NodeClass). The built-in on-demand pool stays as fallback. Kept in `main/` because the kubectl provider depends on the cluster outputs (a module-level placement would create a provider cycle). Not yet applied. |
+| 2026-12-16 | Infra | Renamed module references from `module.cluster` to `module.eks_cluster` (matches `main/main.tf`) in `providers.tf`, `kafka_clients.tf`, `managed_argocd.tf`, and `spot_node_pool.tf`. |
+| 2026-12-16 | S4 | `pom.xml`: added `software.amazon.msk:aws-msk-iam-auth` 2.4.1 and `com.uber:h3` 4.6.0 (versions as properties). |
+| 2026-12-16 | S4 | `application.yml`: MSK IAM SASL settings (`SASL_SSL`, `AWS_MSK_IAM`, IAM login module). `KAFKA_SECURITY_PROTOCOL` env var overrides the protocol. Producer: `acks=all`, `compression-type=lz4`, `linger.ms=10`, `max.in.flight.requests.per.connection=1`, JSON values. Added a `simulator.*` block (topic, driver count, H3 resolution, step, tick, bounds). |
+| 2026-12-16 | S4 | Simulator uses LLD packages. `model/`: `DriverLocationEvent`, `DriverPosition`, `GeoBounds`. `config/`: `SimulatorProperties`, `SimulatorConfig` (H3Core and path generator beans). `simulation/`: `DriverPathGenerator` (drivers move in straight segments toward random targets inside a bounding box). `geo/`: `H3CellIndexer` facade over H3. `kafka/`: `LocationEventProducer` facade over `KafkaTemplate` (H3 cell is the key). `service/`: `DriverLocationPublisher` (scheduled tick). `util/`: `GeoMath`, `RandomUtils`. |
+| 2026-12-16 | S4 | Tests sit in the same packages as their classes: `simulation/DriverPathGeneratorTest` (bounds and step size), `service/DriverLocationPublisherTest` (key equals H3 cell at resolution 7; one event instance per driver is reused across ticks), `kafka/LocationEventProducerTest` (topic and key passed to `KafkaTemplate`), and `kafka/H3PartitionerTest` (same cell gives same partition; partition is unsigned index modulo partition count). `mvn test` passes 6 of 6. |
+| 2026-12-16 | S4 | H3 partitioning: `simulator.h3-resolution` set to 7 (lesson value). New `kafka/H3Partitioner` replaces Kafka's default key hash. Producer key remains the H3 address string. |
+| 2026-12-22 | S4 | `DriverLocationEvent` is now a mutable class (JSON field names unchanged). `DriverLocationPublisher` keeps one instance per driver in a pool and calls `update()` each tick, avoiding per-tick allocation. Safe because Kafka serializes inside `send`. The publisher is not thread-safe, which is fine for a single `@Scheduled` thread. |
+| 2026-12-16 | S4 | Deployment `KAFKA_BOOTSTRAP_SERVERS` not yet wired in `modules/gitops/apps/driver-simulator-service/deployment.yaml`. The MSK bootstrap string is output by Terraform and must be set after apply. Open item. |
 
 ---
 
@@ -107,7 +116,7 @@ flowchart LR
 
 | Substack layer | Our implementation |
 |---|---|
-| Ingestion | Simulator and/or edge gateway produce to `driver-locations` and `rider-requests` via `KafkaTemplate`. A custom partitioner or `StreamPartitioner` keys by H3 cell (res 3). |
+| Ingestion | Simulator and/or edge gateway produce to `driver-locations` and `rider-requests` via `KafkaTemplate`. A custom Kafka `Partitioner` (`H3Partitioner`) maps the H3 cell (res 7) to a partition. |
 | Processing (matching) | Kafka Streams topology in the matching engine. Driver state in a RocksDB store backed by `uber-lite-matching-driver-store-changelog`. Punctuation handles stale-driver purge and match timeouts. |
 | Query | Interactive queries against the state store for "nearby drivers" lookups. |
 | Delivery | Edge gateway consumes `match-results` with `@KafkaListener`, pushes via STOMP/WebSocket. Pause and resume are used for slow consumers. |
@@ -116,7 +125,7 @@ flowchart LR
 ### Spatial indexing
 
 - Use `com.uber:h3` (Uber's H3 Java library) rather than the lesson's geohash code.
-- Partition `driver-locations` by H3 resolution-3 cell so each Streams task owns a geographic area.
+- Partition `driver-locations` by H3 resolution-7 cell (via `H3Partitioner`) so each Streams task owns a geographic area.
 
 ---
 
@@ -289,6 +298,9 @@ flowchart TB
 | 14 | Terraform creates the `uber-lite` namespace and ServiceAccounts, and the Pod Identity associations, before Argo CD syncs. Argo keeps `CreateNamespace=true`. | Decided |
 | 15 | The Terraform identity keeps its existing admin-level access. It needs `eks:CreatePodIdentityAssociation`, `iam:PassRole`, and MSK topic admin rights. No scoped policy is written for now. Pod roles stay limited to produce, consume, and commit. | Decided (user) |
 | 16 | Pod Identity over IRSA: the role trusts the service principal `pods.eks.amazonaws.com`, so roles are reusable across clusters, need no OIDC trust edits, and support session tags. Auto Mode includes the Pod Identity agent, so no add-on is needed. Not usable on Fargate. | Decided (user) |
+| 17 | H3 resolution for `driver-locations` is 7, per the Substack lesson. Configurable via `simulator.h3-resolution`. | Decided (user request) |
+| 18 | Partitioning uses a custom Kafka `Partitioner` (`kafka/H3Partitioner`, wired via `spring.kafka.producer.properties.partitioner.class`). It converts the H3 string key to a long and computes `Long.remainderUnsigned(index, partitionCount)`. Unsigned modulo replaces the lesson's signed `%`, which can go negative for large H3 indexes. | Decided (user request) |
+| 19 | Spot: a custom NodePool `spot` (weight 100) with the built-in on-demand pool as fallback. Auto Mode built-in pools cannot use Spot. | Decided (user request) |
 
 ---
 
@@ -297,7 +309,7 @@ flowchart TB
 1. Grafana: self-hosted alongside Prometheus, or AMG?
 2. Topic creation: Terraform-managed (decided; see section 5).
 3. Confirm the exact service names and folder names under `uber_lite\`.
-4. Will the simulator run in-cluster as a service or as a local tool?
+4. (Resolved) The simulator runs in-cluster.
 5. Should MSK open monitoring be enabled now, or once Prometheus is deployed?
 
 ---
