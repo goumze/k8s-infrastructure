@@ -8,7 +8,7 @@ module "network" {
   depends_on = [module.iam]
 }
 
-module "cluster" {
+module "eks_cluster" {
   source = "../modules/cluster"
 
   cluster_version               = var.cluster_version

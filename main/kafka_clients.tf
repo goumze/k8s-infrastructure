@@ -33,7 +33,7 @@ resource "kubectl_manifest" "kafka_client_service_account" {
 resource "aws_eks_pod_identity_association" "kafka_client" {
   for_each = module.kafka_cluster.kafka_client_role_arns
 
-  cluster_name    = module.cluster.cluster_name
+  cluster_name    = module.eks_cluster.cluster_name
   namespace       = local.uber_lite_namespace
   service_account = each.key
   role_arn        = each.value

@@ -23,7 +23,7 @@ data "aws_iam_policy_document" "managed_argocd_assume_role" {
 }
 
 resource "aws_iam_role" "managed_argocd" {
-  name               = "${module.cluster.cluster_name}-argocd-capability"
+  name               = "${module.eks_cluster.cluster_name}-argocd-capability"
   assume_role_policy = data.aws_iam_policy_document.managed_argocd_assume_role.json
 }
 
@@ -41,7 +41,7 @@ resource "kubectl_manifest" "managed_argocd_namespace" {
 }
 
 resource "aws_eks_capability" "managed_argocd" {
-  cluster_name              = module.cluster.cluster_name
+  cluster_name              = module.eks_cluster.cluster_name
   capability_name           = "argocd"
   type                      = "ARGOCD"
   role_arn                  = aws_iam_role.managed_argocd.arn
@@ -72,7 +72,7 @@ resource "aws_eks_capability" "managed_argocd" {
 }
 
 resource "aws_eks_access_policy_association" "managed_argocd" {
-  cluster_name  = module.cluster.cluster_name
+  cluster_name  = module.eks_cluster.cluster_name
   principal_arn = aws_iam_role.managed_argocd.arn
   policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
   access_scope {
@@ -94,7 +94,7 @@ resource "kubectl_manifest" "managed_argocd_cluster" {
     type = "Opaque"
     stringData = {
       name    = "local-cluster"
-      server  = module.cluster.cluster_arn
+      server  = module.eks_cluster.cluster_arn
       project = "default"
     }
   })
@@ -110,7 +110,7 @@ resource "helm_release" "managed_root_apps" {
   values = [yamlencode({
     chartContentHash  = local.root_chart_hash
     basePath          = "modules/gitops"
-    destinationServer = module.cluster.cluster_arn
+    destinationServer = module.eks_cluster.cluster_arn
     gitOpsRepo = {
       url    = "https://github.com/goumze/k8s-infrastructure"
       branch = "feature/uber_lite_kafka_k8s"
