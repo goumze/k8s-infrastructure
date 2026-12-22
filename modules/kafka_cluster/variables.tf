@@ -63,14 +63,8 @@ variable "kafka_clients" {
   }
 }
 
-variable "public_access_enabled" {
-  description = "Turns on public broker access (SASL/IAM on 9198). AWS rejects public access at cluster creation, so keep this false for the first apply and set true in a second apply. Topics are created only when this is true, since the Kafka provider needs the public bootstrap address."
-  type        = bool
-  default     = false
-}
-
 variable "topics" {
-  description = "Kafka topics to create on MSK, keyed by topic name. Each entry creates one module.kafka_topic instance."
+  description = "Kafka topics to create on MSK with the AWS CLI (aws kafka create-topic), keyed by topic name."
   type = map(object({
     partitions         = number
     replication_factor = optional(number, 3)

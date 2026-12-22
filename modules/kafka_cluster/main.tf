@@ -17,11 +17,9 @@ resource "aws_msk_cluster" "main" {
       }
     }
 
-    # AWS rejects public access at creation, so it starts as DISABLED and is
-    # switched on in a later apply (see public_access_enabled).
     connectivity_info {
       public_access {
-        type = var.public_access_enabled ? "SERVICE_PROVIDED_EIPS" : "DISABLED"
+        type = "DISABLED"
       }
     }
   }
@@ -61,16 +59,6 @@ resource "aws_vpc_security_group_ingress_rule" "clients_iam" {
   description                  = "Kafka clients over IAM SASL/TLS"
 }
 
-resource "aws_vpc_security_group_ingress_rule" "public_iam" {
-  count             = var.public_access_enabled ? 1 : 0
-  security_group_id = aws_security_group.brokers.id
-  cidr_ipv4         = "0.0.0.0/0"
-  from_port         = 9198
-  to_port           = 9198
-  ip_protocol       = "tcp"
-  description       = "Public Kafka clients over IAM SASL/TLS (topic apply from GitHub Actions)"
-}
-
 resource "aws_vpc_security_group_ingress_rule" "brokers_self" {
   security_group_id            = aws_security_group.brokers.id
   referenced_security_group_id = aws_security_group.brokers.id
@@ -82,15 +70,4 @@ resource "aws_vpc_security_group_egress_rule" "all" {
   security_group_id = aws_security_group.brokers.id
   cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "-1"
-}
-
-module "kafka_topic" {
-  source   = "../kafka_topic"
-  for_each = var.public_access_enabled ? var.topics : {}
-
-  name               = each.key
-  partitions         = each.value.partitions
-  replication_factor = each.value.replication_factor
-  config             = each.value.config
-  depends_on         = [aws_msk_cluster.main, aws_security_group.brokers]
 }

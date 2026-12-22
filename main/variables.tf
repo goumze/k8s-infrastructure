@@ -22,12 +22,6 @@ variable "ci_principal_arn" {
   default     = null
 }
 
-variable "msk_public_access_enabled" {
-  description = "Turns on public MSK broker access so topics can be created from CI. Keep false for the first apply (AWS rejects public access at cluster creation), then apply with true."
-  type        = bool
-  default     = false
-}
-
 variable "argocd_identity_admin" {
   description = "Identity Center administrator details for the Argo CD capability, supplied by the ARGOCD_IDENTITY_ADMIN secret in CI."
   type = object({
