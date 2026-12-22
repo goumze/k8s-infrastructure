@@ -62,6 +62,7 @@ resource "aws_vpc_security_group_ingress_rule" "clients_iam" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "public_iam" {
+  count             = var.public_access_enabled ? 1 : 0
   security_group_id = aws_security_group.brokers.id
   cidr_ipv4         = "0.0.0.0/0"
   from_port         = 9198

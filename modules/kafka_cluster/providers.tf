@@ -13,4 +13,6 @@ provider "kafka" {
   tls_enabled       = true
   sasl_mechanism    = "aws-iam"
   sasl_aws_region   = data.aws_region.current.region
+  # Seconds. Public broker connections from the runner need more than the default.
+  timeout = 60
 }
