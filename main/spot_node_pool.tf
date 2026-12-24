@@ -1,7 +1,6 @@
-# Auto Mode's built-in node pools are on-demand only. This custom NodePool
-# provisions Spot capacity. Its higher weight makes Karpenter try it before the
-# built-in general-purpose pool (weight 0), so the general-purpose pool acts as
-# the on-demand fallback when Spot capacity is unavailable.
+# Workload nodes come only from this Spot NodePool. The built-in general-purpose
+# pool is disabled in eks_cluster.tf, so pods stay Pending when Spot capacity is
+# unavailable. The built-in system pool is kept for cluster add-ons.
 resource "kubectl_manifest" "spot_node_pool" {
   yaml_body = yamlencode({
     apiVersion = "karpenter.sh/v1"

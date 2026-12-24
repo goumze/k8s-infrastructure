@@ -11,7 +11,7 @@ resource "aws_eks_cluster" "main" {
 
   compute_config {
     enabled       = true
-    node_pools    = ["general-purpose", "system"]
+    node_pools    = ["system"]
     node_role_arn = var.node_role_arn
   }
 
