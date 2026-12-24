@@ -1,0 +1,32 @@
+module "iam" {
+  source     = "../modules/iam"
+  depends_on = [module.identity_center]
+}
+
+module "network" {
+  source     = "../modules/network"
+  depends_on = [module.iam]
+}
+
+module "eks_cluster" {
+  source = "../modules/cluster"
+
+  cluster_version               = var.cluster_version
+  bootstrap_self_managed_addons = var.bootstrap_self_managed_addons
+  cluster_role_arn              = module.iam.cluster_role_arn
+  node_role_arn                 = module.iam.node_role_arn
+  subnet_ids                    = module.network.public_subnet_ids
+  cluster_security_group_id     = module.network.cluster_security_group_id
+  ci_principal_arn              = var.ci_principal_arn
+
+  depends_on = [module.iam, module.network]
+}
+
+module "ecr" {
+  source = "../modules/ecr"
+
+  repository_names = [
+    "fictional-bank",
+  ]
+  force_delete = true
+}
