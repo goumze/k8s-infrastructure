@@ -1,0 +1,31 @@
+apiVersion: kro.run/v1alpha1
+kind: ResourceGraphDefinition
+metadata:
+  name: agentcore-browser
+spec:
+  schema:
+    apiVersion: v1alpha1
+    group: agentcore.fictional-bank.io
+    kind: AgentCoreBrowser
+    spec:
+      name: string | default=fictional_bank_browser
+      region: string | default=ap-south-1
+      executionRoleARN: string | required=true
+    status:
+      browserID: ${browser.status.browserID}
+  resources:
+    - id: browser
+      readyWhen:
+        - ${browser.status.conditions.exists(c, c.type == 'ACK.ResourceSynced' && c.status == 'True')}
+      template:
+        apiVersion: bedrockagentcorecontrol.services.k8s.aws/v1alpha1
+        kind: Browser
+        metadata:
+          name: ${schema.metadata.name}
+          annotations:
+            services.k8s.aws/region: ${schema.spec.region}
+        spec:
+          name: ${schema.spec.name}
+          executionRoleARN: ${schema.spec.executionRoleARN}
+          networkConfiguration:
+            networkMode: PUBLIC

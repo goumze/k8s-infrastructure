@@ -1,0 +1,31 @@
+apiVersion: kro.run/v1alpha1
+kind: ResourceGraphDefinition
+metadata:
+  name: agentcore-gateway
+spec:
+  schema:
+    apiVersion: v1alpha1
+    group: agentcore.fictional-bank.io
+    kind: AgentCoreGateway
+    spec:
+      name: string | default=fictional-bank-gateway
+      region: string | default=ap-south-1
+      roleARN: string | required=true
+    status:
+      gatewayURL: ${gateway.status.gatewayURL}
+  resources:
+    - id: gateway
+      readyWhen:
+        - ${gateway.status.conditions.exists(c, c.type == 'ACK.ResourceSynced' && c.status == 'True')}
+      template:
+        apiVersion: bedrockagentcorecontrol.services.k8s.aws/v1alpha1
+        kind: Gateway
+        metadata:
+          name: ${schema.metadata.name}
+          annotations:
+            services.k8s.aws/region: ${schema.spec.region}
+        spec:
+          name: ${schema.spec.name}
+          protocolType: MCP
+          authorizerType: AWS_IAM
+          roleARN: ${schema.spec.roleARN}

@@ -1,0 +1,31 @@
+apiVersion: kro.run/v1alpha1
+kind: ResourceGraphDefinition
+metadata:
+  name: agentcore-memory
+spec:
+  schema:
+    apiVersion: v1alpha1
+    group: agentcore.fictional-bank.io
+    kind: AgentCoreMemory
+    spec:
+      name: string | default=fictional_bank_memory
+      region: string | default=ap-south-1
+      eventExpiryDuration: integer | default=30
+      memoryExecutionRoleARN: string | required=true
+    status:
+      memoryID: ${memory.status.memoryID}
+  resources:
+    - id: memory
+      readyWhen:
+        - ${memory.status.conditions.exists(c, c.type == 'ACK.ResourceSynced' && c.status == 'True')}
+      template:
+        apiVersion: bedrockagentcorecontrol.services.k8s.aws/v1alpha1
+        kind: Memory
+        metadata:
+          name: ${schema.metadata.name}
+          annotations:
+            services.k8s.aws/region: ${schema.spec.region}
+        spec:
+          name: ${schema.spec.name}
+          eventExpiryDuration: ${schema.spec.eventExpiryDuration}
+          memoryExecutionRoleARN: ${schema.spec.memoryExecutionRoleARN}

@@ -1,0 +1,23 @@
+# One AgentRuntime per green agent, so each shows up individually in the AgentCore console.
+{{- range .Values.agents }}
+---
+apiVersion: bedrockagentcorecontrol.services.k8s.aws/v1alpha1
+kind: AgentRuntime
+metadata:
+  name: {{ .runtimeName | replace "_" "-" }}
+  namespace: {{ $.Values.namespace }}
+  annotations:
+    services.k8s.aws/region: {{ $.Values.region | quote }}
+spec:
+  agentRuntimeName: {{ .runtimeName }}
+  roleARN: {{ $.Values.agentcoreRoleArns.runtime | quote }}
+  agentRuntimeArtifact:
+    containerConfiguration:
+      containerURI: {{ printf "%s/%s:green-%s-%s" $.Values.ecrRegistry $.Values.ecrRepository .name $.Values.imageTag | quote }}
+  networkConfiguration:
+    networkMode: PUBLIC
+  protocolConfiguration:
+    serverProtocol: HTTP
+  environmentVariables:
+    ERGO_MODEL_ID: {{ $.Values.modelId | quote }}
+{{- end }}

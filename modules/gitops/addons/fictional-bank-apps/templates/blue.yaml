@@ -1,0 +1,40 @@
+# Blue Flask stubs. Image: <registry>/<repo>:blue-<service>-<imageTag>
+{{- range .Values.services }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ . }}
+  namespace: {{ $.Values.namespace }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ . }}
+  template:
+    metadata:
+      labels:
+        app: {{ . }}
+    spec:
+      containers:
+        - name: {{ . }}
+          image: {{ printf "%s/%s:blue-%s-%s" $.Values.ecrRegistry $.Values.ecrRepository . $.Values.imageTag | quote }}
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ . }}
+  namespace: {{ $.Values.namespace }}
+spec:
+  selector:
+    app: {{ . }}
+  ports:
+    - port: 80
+      targetPort: 8080
+{{- end }}

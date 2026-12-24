@@ -1,0 +1,5 @@
+apiVersion: v2
+name: fictional-bank-apps
+description: Blue (Flask) stub apps deployed as Kubernetes Deployments and Services.
+type: application
+version: 0.1.0

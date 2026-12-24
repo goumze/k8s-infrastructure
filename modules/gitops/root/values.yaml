@@ -8,3 +8,13 @@ basePath: modules/gitops
 
 # Override with a registered EKS cluster ARN for the managed Argo CD capability.
 destinationServer: https://kubernetes.default.svc
+
+# Populated by Terraform (main/managed_argocd.tf). Passed to the agentcore and app addons.
+fictionalBank:
+  namespace: fictional-bank
+  region: ""
+  accountId: ""
+  ecrRegistry: ""
+  ecrRepository: fictional-bank
+  imageTag: v1
+  agentcoreRoleArns: {}

@@ -115,6 +115,15 @@ resource "helm_release" "managed_root_apps" {
       url    = "https://github.com/goumze/k8s-infrastructure"
       branch = "feature/fictional_bank"
     }
+    fictionalBank = {
+      region            = var.aws_region
+      accountId         = data.aws_caller_identity.current.account_id
+      ecrRegistry       = split("/", module.ecr.repository_urls["fictional-bank"])[0]
+      ecrRepository     = "fictional-bank"
+      imageTag          = var.agent_image_tag
+      namespace         = "fictional-bank"
+      agentcoreRoleArns = module.agentcore_iam.role_arns
+    }
   })]
 
   depends_on = [kubectl_manifest.managed_argocd_cluster]

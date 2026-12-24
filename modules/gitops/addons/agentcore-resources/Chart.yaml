@@ -1,0 +1,5 @@
+apiVersion: v2
+name: agentcore-resources
+description: AgentCore Memory, Browser and Gateway instances (via KRO) and one AgentRuntime per green agent (via ACK).
+type: application
+version: 0.1.0

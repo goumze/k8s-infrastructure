@@ -1,0 +1,25 @@
+namespace: fictional-bank
+region: ap-south-1
+
+# Overridden by the root chart (.Values.fictionalBank) with the real account and image tag.
+ecrRegistry: ""
+ecrRepository: fictional-bank
+imageTag: v1
+agentcoreRoleArns:
+  runtime: ""
+  memory: ""
+  browser: ""
+  gateway: ""
+
+modelId: amazon.ergo-1.0
+
+# One AgentRuntime per green agent. Image: <registry>/<repo>:green-<name>-<imageTag>
+agents:
+  - name: accounts-agent
+    runtimeName: fictional_bank_accounts
+  - name: transaction-agent
+    runtimeName: fictional_bank_transactions
+  - name: service-agent
+    runtimeName: fictional_bank_service
+  - name: coordinator
+    runtimeName: fictional_bank_coordinator

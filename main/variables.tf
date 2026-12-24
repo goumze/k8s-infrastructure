@@ -16,6 +16,12 @@ variable "bootstrap_self_managed_addons" {
   default     = false
 }
 
+variable "agent_image_tag" {
+  description = "Tag of the green agent images in ECR. Repository tags are immutable, so bump this per build."
+  type        = string
+  default     = "v1"
+}
+
 variable "ci_principal_arn" {
   description = "IAM user or role ARN used by CI to manage the cluster (EKS access entry). Null skips it."
   type        = string

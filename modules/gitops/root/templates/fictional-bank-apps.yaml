@@ -1,0 +1,29 @@
+# Blue (Flask) stub apps as Kubernetes Deployments.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fictional-bank-apps
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: {{ .Values.gitOpsRepo.url | quote }}
+    targetRevision: {{ .Values.gitOpsRepo.branch | quote }}
+    path: {{ printf "%s/addons/fictional-bank-apps" .Values.basePath | quote }}
+    helm:
+      valuesObject:
+{{- toYaml .Values.fictionalBank | nindent 8 }}
+  destination:
+    server: {{ .Values.destinationServer | quote }}
+    namespace: {{ .Values.fictionalBank.namespace }}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

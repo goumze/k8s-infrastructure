@@ -1,0 +1,30 @@
+# Shared AgentCore resources, created through the KRO RGDs in ../agentcore-rgds.
+apiVersion: agentcore.fictional-bank.io/v1alpha1
+kind: AgentCoreMemory
+metadata:
+  name: fictional-bank-memory
+  namespace: {{ .Values.namespace }}
+spec:
+  name: fictional_bank_memory
+  region: {{ .Values.region }}
+  memoryExecutionRoleARN: {{ .Values.agentcoreRoleArns.memory | quote }}
+---
+apiVersion: agentcore.fictional-bank.io/v1alpha1
+kind: AgentCoreBrowser
+metadata:
+  name: fictional-bank-browser
+  namespace: {{ .Values.namespace }}
+spec:
+  name: fictional_bank_browser
+  region: {{ .Values.region }}
+  executionRoleARN: {{ .Values.agentcoreRoleArns.browser | quote }}
+---
+apiVersion: agentcore.fictional-bank.io/v1alpha1
+kind: AgentCoreGateway
+metadata:
+  name: fictional-bank-gateway
+  namespace: {{ .Values.namespace }}
+spec:
+  name: fictional-bank-gateway
+  region: {{ .Values.region }}
+  roleARN: {{ .Values.agentcoreRoleArns.gateway | quote }}

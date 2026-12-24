@@ -1,0 +1,11 @@
+namespace: fictional-bank
+
+ecrRegistry: ""
+ecrRepository: fictional-bank
+imageTag: v1
+
+services:
+  - ui
+  - api
+  - pii-redaction
+  - authorisation
