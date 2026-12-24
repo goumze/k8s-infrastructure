@@ -3,7 +3,7 @@
 # ============================================================================
 
 resource "aws_eks_cluster" "main" {
-  name     = "fictional-bank-k8s-uber-lite"
+  name     = "fictional-bank-k8s"
   version  = var.cluster_version
   role_arn = var.cluster_role_arn
 
@@ -43,7 +43,7 @@ resource "aws_eks_cluster" "main" {
   }
 
   tags = {
-    Name        = "fictional-bank-k8s-uber-lite"
+    Name        = "fictional-bank-k8s"
     Environment = "production"
   }
 }

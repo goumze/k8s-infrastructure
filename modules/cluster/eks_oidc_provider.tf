@@ -12,6 +12,6 @@ resource "aws_iam_openid_connect_provider" "cluster" {
   url             = aws_eks_cluster.main.identity[0].oidc[0].issuer
 
   tags = {
-    Name = "fictional-bank-k8s-uber-lite-irsa"
+    Name = "fictional-bank-k8s-irsa"
   }
 }

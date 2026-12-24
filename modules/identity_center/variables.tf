@@ -6,7 +6,7 @@ variable "region" {
 variable "instance_name" {
   description = "Name given to the Identity Center instance when it is first created."
   type        = string
-  default     = "fictional-bank-k8s-uber-lite-identity-center"
+  default     = "fictional-bank-k8s-identity-center"
 }
 
 variable "admin" {
