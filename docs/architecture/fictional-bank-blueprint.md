@@ -187,3 +187,79 @@ Build with `apps/build-and-push.ps1 -Tag <tag>`. The script loads images locally
 4. Narrow the ACK and KRO capability roles from ClusterAdmin to the minimum needed.
 5. Confirm AgentCore runtimes require arm64 images.
 6. Build the `session store` and `agent evaluation suite` shown in the reference diagram (planned).
+
+## 7. Roadmap
+
+### 7.1 LLM Gateway (LiteLLM Proxy)
+
+LiteLLM is the single entry point for model calls. It provides provider switching, fallback, and rate limiting. Agents call it with an OpenAI-compatible client, so switching providers is a `config.yaml` change, not an agent change.
+
+```mermaid
+flowchart LR
+    agents[AgentCore runtimes] -->|OpenAI format, virtual key| litellm[LiteLLM proxy]
+    litellm --> bedrock[Bedrock models]
+    litellm --> other[Other providers - optional]
+    litellm --> pg[(Postgres - keys, spend)]
+    litellm --> redis[(Redis - shared rate-limit state)]
+```
+
+Design decisions:
+
+- **Deployment:** LiteLLM runs in the EKS cluster as a Deployment, or on ECS Fargate. Choose one and record it here. Expose it only on an internal load balancer.
+- **Networking:** AgentCore runtimes use VPC network mode to reach the proxy. Keep the proxy in private subnets.
+- **Auth:** Each agent has its own LiteLLM virtual key, stored in AWS Secrets Manager. The proxy uses its IAM role for Bedrock. Agents must not call Bedrock directly.
+- **Model aliases:** Agents request logical aliases (for example `chat-premium`, `chat-standard`), never raw model IDs. Confirm `amazon.ergo-1.0` against the Converse tool-use requirement (Open Item 3) before building the alias list.
+- **Fallback:** Retry, then cool down the failing deployment, then fall back to the next alias. Use `routing_strategy` and `fallbacks` in `router_settings`.
+- **Rate limits:** Set `rpm`/`tpm` per deployment under the Bedrock Service Quotas for each model and region. Set `rpm_limit`/`tpm_limit`/`max_budget` per virtual key. Use Redis once there is more than one proxy replica.
+- **Timeouts:** AgentCore request timeout must exceed the LiteLLM total timeout, including retries and fallbacks.
+- **Logging:** Do not log request or response content by default, because the data is customer banking data. Redact or disable content logging.
+
+Test plan:
+
+- Force throttling with a low `rpm` on the primary deployment and confirm traffic moves to the fallback.
+- Point one deployment at an invalid region and confirm failover.
+- Load test with realistic token sizes, since `tpm` limits are usually hit first.
+- Check answer quality on fallback models against an evaluation set.
+
+### 7.2 Session Store and Memory
+
+The reference diagram's Session Store covers conversation history and inter-agent shared state. Episodic memory is not shown in the diagram. This roadmap adds it through AgentCore Memory.
+
+Decision: use **AgentCore Memory** for all three memory types.
+
+| Memory type | Implementation | Scope |
+|---|---|---|
+| Turn-by-turn conversation (short-term) | AgentCore Memory short-term events | One session |
+| Inter-agent shared state | AgentCore Memory events | One session or request |
+| Long-term / episodic | AgentCore Memory long-term strategies | Per customer, across sessions |
+
+Requirements and checks before build:
+
+- **Shared state fit:** Confirm event size limits, retention, and how to read specific keys. If shared state needs frequent small updates or exact lookups, move it to DynamoDB and keep AgentCore Memory for conversation and long-term memory.
+- **Isolation:** Map namespaces or actor IDs to the customer and session. Test that one customer's memory cannot be retrieved by another.
+- **Asynchronous extraction:** Long-term records are generated after events are written. Agents must use short-term events for the current conversation.
+- **PII:** Run PII redaction before any event is written. Review what the long-term extraction strategies store.
+- **Retention and encryption:** Set event expiry and long-term retention to match the data policy. Confirm KMS encryption options.
+- **Quotas and region:** Check events per session, records per namespace, and request rates against expected volume. Confirm the region matches the runtimes (`ap-south-1`).
+
+Test plan:
+
+- A short-term event written in a session is readable in the same session immediately.
+- A long-term memory written in one session is retrieved in a later session for the same customer.
+- A read with another customer's identifier returns nothing.
+
+### 7.3 Build Order
+
+1. Stand up LiteLLM locally with Postgres and Redis (`docker-compose.yml`), and add the `config.yaml` with aliases, fallbacks, and rate limits.
+2. Add the virtual-key flow and point one green agent at the proxy.
+3. Add the PII redaction step to the write path for memory.
+4. Create the AgentCore Memory resource and wire the namespace scheme.
+5. Add the test suites from 7.1 and 7.2.
+6. Deploy LiteLLM to the chosen target and move remaining agents to the proxy.
+
+### 7.4 Open Questions
+
+1. Which Bedrock models, regions, and fallback chain each agent uses.
+2. Expected requests and tokens per minute per agent.
+3. ECS Fargate or EKS for the LiteLLM deployment.
+4. Whether request and response content may be logged.
