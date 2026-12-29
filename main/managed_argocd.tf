@@ -118,7 +118,7 @@ resource "helm_release" "managed_root_apps" {
     fictionalBank = {
       region              = var.aws_region
       accountId           = data.aws_caller_identity.current.account_id
-      ecrRegistry         = split("/", module.ecr.repository_urls["fictional-bank"])[0]
+      ecrRegistry         = "${data.aws_caller_identity.current.account_id}.dkr.ecr.${var.aws_region}.amazonaws.com"
       ecrRepository       = "fictional-bank"
       imageTag            = var.agent_image_tag
       namespace           = "fictional-bank"

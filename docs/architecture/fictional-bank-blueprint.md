@@ -172,6 +172,8 @@ One ECR repository holds every image. Tags are immutable, so every build needs a
 
 Build with `apps/build-and-push.ps1 -Tag <tag>`. The script loads images locally by default. Add `-Push` to push to ECR.
 
+In CI (`.github/workflows/terraform.yml`), core infrastructure (`main/`) and the ECR repository (`ecr/`, its own state) run in parallel. The blue and green image builds start once ECR exists. Argo CD syncs the infrastructure ARNs (guardrail ID, IRSA role) when `main/` finishes, so pods may briefly wait on image pulls until the builds push. Builds skip tags that already exist.
+
 ## 5. Key Settings
 
 | Setting | Value |

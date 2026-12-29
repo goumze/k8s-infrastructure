@@ -21,12 +21,3 @@ module "eks_cluster" {
 
   depends_on = [module.iam, module.network]
 }
-
-module "ecr" {
-  source = "../modules/ecr"
-
-  repository_names = [
-    "fictional-bank",
-  ]
-  force_delete = true
-}
