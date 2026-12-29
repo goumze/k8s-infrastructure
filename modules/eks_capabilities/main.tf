@@ -56,6 +56,13 @@ resource "aws_eks_capability" "ack" {
   role_arn                  = aws_iam_role.ack.arn
   delete_propagation_policy = "RETAIN"
 
+  # Capabilities can take well over the provider's 20m default to reach ACTIVE.
+  timeouts {
+    create = "45m"
+    update = "45m"
+    delete = "45m"
+  }
+
   depends_on = [time_sleep.capability_roles]
 }
 
@@ -65,6 +72,12 @@ resource "aws_eks_capability" "kro" {
   type                      = "KRO"
   role_arn                  = aws_iam_role.kro.arn
   delete_propagation_policy = "RETAIN"
+
+  timeouts {
+    create = "45m"
+    update = "45m"
+    delete = "45m"
+  }
 
   depends_on = [time_sleep.capability_roles]
 }
