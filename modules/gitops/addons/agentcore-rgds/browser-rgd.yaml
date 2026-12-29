@@ -12,7 +12,7 @@ spec:
       region: string | default=ap-south-1
       executionRoleARN: string | required=true
     status:
-      browserID: ${browser.status.browserID}
+      browserID: ${browser.status.id}
   resources:
     - id: browser
       readyWhen:

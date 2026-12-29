@@ -13,7 +13,7 @@ spec:
       eventExpiryDuration: integer | default=30
       memoryExecutionRoleARN: string | required=true
     status:
-      memoryID: ${memory.status.memoryID}
+      memoryID: ${memory.status.id}
   resources:
     - id: memory
       readyWhen:
