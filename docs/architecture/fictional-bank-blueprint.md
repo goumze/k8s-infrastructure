@@ -25,6 +25,7 @@ flowchart LR
     ui --> api[API]
     ui --> auth_idp[Bank identity provider]
     api --> pii[PII redaction]
+    pii -. ApplyGuardrail .-> guardrail[(Bedrock Guardrail - PII filter)]
     api --> coord[Coordinator agent]
     coord --> authz[Authorisation]
 
@@ -66,7 +67,8 @@ flowchart LR
 |---|---|---|---|
 | `ui` | Flask stub (blue) | `apps/blue/ui/app.py` | EKS Deployment and Service |
 | `api` | Flask stub (blue) | `apps/blue/api/app.py` | EKS Deployment and Service |
-| `pii-redaction` | Flask stub (blue) | `apps/blue/pii-redaction/app.py` | EKS Deployment and Service |
+| `pii-redaction` | Flask stub (blue), no guardrail call yet | `apps/blue/pii-redaction/app.py` | EKS Deployment and Service |
+| PII guardrail | AWS managed (Bedrock Guardrails, sensitive information filter) | Integration with `pii-redaction` deferred to the app phase (`ApplyGuardrail`) | Defined in `modules/pii_guardrail` (Terraform); the pod gets the IRSA role and guardrail ID. Regional availability is still open (Open Item 7) |
 | `authorisation` | Flask stub (blue) | `apps/blue/authorisation/app.py` | EKS Deployment and Service |
 | `coordinator` | LangGraph agent (green) | `apps/green/coordinator/agent.py` | AgentCore runtime `fictional_bank_coordinator` |
 | `accounts-agent` | LangGraph agent (green) | `apps/green/accounts-agent/agent.py` | AgentCore runtime `fictional_bank_accounts` |
@@ -87,6 +89,7 @@ sequenceDiagram
     participant UI as ui (EKS)
     participant API as api (EKS)
     participant PII as pii-redaction (EKS)
+    participant GR as Bedrock Guardrail (PII)
     participant CO as Coordinator (AgentCore)
     participant AUTH as authorisation (EKS)
     participant SP as Specialist agent (AgentCore)
@@ -95,6 +98,8 @@ sequenceDiagram
     C->>UI: Chat message
     UI->>API: Forward message
     API->>PII: Redact PII
+    PII->>GR: ApplyGuardrail (input text)
+    GR-->>PII: Masked text and action taken
     PII-->>API: Redacted text
     API->>CO: Invoke runtime
     CO->>AUTH: Check permissions
@@ -187,6 +192,7 @@ Build with `apps/build-and-push.ps1 -Tag <tag>`. The script loads images locally
 4. Narrow the ACK and KRO capability roles from ClusterAdmin to the minimum needed.
 5. Confirm AgentCore runtimes require arm64 images.
 6. Build the `session store` and `agent evaluation suite` shown in the reference diagram (planned).
+7. Confirm Bedrock Guardrails `ApplyGuardrail` and the sensitive information filter are available in `ap-south-1`, so customer PII does not leave the region. The guardrail and its numbered version are defined in `modules/pii_guardrail` (Terraform), and the `pii-redaction` pod receives its IRSA role and guardrail ID. Wiring the app to call `ApplyGuardrail` is deferred to the app phase. Still open: confirm the PII entity types apply in `ap-south-1` with a real `terraform apply`, add custom regex for Indian identifiers (Aadhaar, PAN), and confirm the BLOCK vs ANONYMIZE policy per entity. Do not log the guardrail response, because its trace contains the original PII value.
 
 ## 7. Roadmap
 
@@ -238,7 +244,7 @@ Requirements and checks before build:
 - **Shared state fit:** Confirm event size limits, retention, and how to read specific keys. If shared state needs frequent small updates or exact lookups, move it to DynamoDB and keep AgentCore Memory for conversation and long-term memory.
 - **Isolation:** Map namespaces or actor IDs to the customer and session. Test that one customer's memory cannot be retrieved by another.
 - **Asynchronous extraction:** Long-term records are generated after events are written. Agents must use short-term events for the current conversation.
-- **PII:** Run PII redaction before any event is written. Review what the long-term extraction strategies store.
+- **PII:** Run PII redaction (Bedrock Guardrail `ApplyGuardrail`) before any event is written. Review what the long-term extraction strategies store.
 - **Retention and encryption:** Set event expiry and long-term retention to match the data policy. Confirm KMS encryption options.
 - **Quotas and region:** Check events per session, records per namespace, and request rates against expected volume. Confirm the region matches the runtimes (`ap-south-1`).
 

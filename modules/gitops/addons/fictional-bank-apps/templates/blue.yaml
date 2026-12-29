@@ -1,5 +1,15 @@
 # Blue Flask stubs. Image: <registry>/<repo>:blue-<service>-<imageTag>
 {{- range .Values.services }}
+{{- if eq . "pii-redaction" }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ . }}
+  namespace: {{ $.Values.namespace }}
+  annotations:
+    eks.amazonaws.com/role-arn: {{ $.Values.piiRoleArn | quote }}
+{{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -16,9 +26,21 @@ spec:
       labels:
         app: {{ . }}
     spec:
+{{- if eq . "pii-redaction" }}
+      serviceAccountName: {{ . }}
+{{- end }}
       containers:
         - name: {{ . }}
           image: {{ printf "%s/%s:blue-%s-%s" $.Values.ecrRegistry $.Values.ecrRepository . $.Values.imageTag | quote }}
+{{- if eq . "pii-redaction" }}
+          env:
+            - name: AWS_REGION
+              value: {{ $.Values.region | quote }}
+            - name: GUARDRAIL_ID
+              value: {{ $.Values.piiGuardrailId | quote }}
+            - name: GUARDRAIL_VERSION
+              value: {{ $.Values.piiGuardrailVersion | quote }}
+{{- end }}
           ports:
             - containerPort: 8080
           readinessProbe:

@@ -11,9 +11,8 @@ def healthz():
 @app.post("/api/v1/redact")
 def redact():
     payload = request.get_json(silent=True) or {}
-    text = payload.get("text", "")
-    # Stub: returns the text unchanged. Real redaction masks PII before LLM calls.
-    return jsonify(redacted_text=text, redactions=[])
+    # Stub: returns the input unchanged. Real redaction calls the Bedrock Guardrail.
+    return jsonify(redacted_text=payload.get("text", ""), redactions=[])
 
 
 if __name__ == "__main__":

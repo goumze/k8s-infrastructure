@@ -4,6 +4,11 @@ ecrRegistry: ""
 ecrRepository: fictional-bank
 imageTag: v1
 
+# Populated by Terraform (main/pii_guardrail.tf) via fictionalBank values.
+piiGuardrailId: ""
+piiGuardrailVersion: ""
+piiRoleArn: ""
+
 services:
   - ui
   - api
