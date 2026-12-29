@@ -49,29 +49,42 @@ resource "time_sleep" "capability_roles" {
   depends_on      = [aws_iam_role_policy.ack, aws_iam_role.kro]
 }
 
-# Cluster access for the capability roles so they can reconcile CRs and Secrets.
-# Created before the capabilities: a capability stays CREATING with AccessDenied
-# until its role has cluster access.
-resource "aws_eks_access_policy_association" "ack" {
+# Access entries for the capability roles, mirroring the Argo CD capability pattern.
+# The capabilities stay CREATING with AccessDenied until their roles are mapped.
+resource "aws_eks_access_entry" "ack" {
   cluster_name  = var.cluster_name
   principal_arn = aws_iam_role.ack.arn
-  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+  type          = "STANDARD"
+}
+
+resource "aws_eks_access_entry" "kro" {
+  cluster_name  = var.cluster_name
+  principal_arn = aws_iam_role.kro.arn
+  type          = "STANDARD"
+}
+
+resource "aws_eks_access_policy_association" "ack" {
+  for_each      = toset(["arn:aws:eks::aws:cluster-access-policy/AmazonEKSACKPolicy", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"])
+  cluster_name  = var.cluster_name
+  principal_arn = aws_iam_role.ack.arn
+  policy_arn    = each.value
   access_scope {
     type = "cluster"
   }
 
-  depends_on = [time_sleep.capability_roles]
+  depends_on = [aws_eks_access_entry.ack]
 }
 
 resource "aws_eks_access_policy_association" "kro" {
+  for_each      = toset(["arn:aws:eks::aws:cluster-access-policy/AmazonEKSKROPolicy", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"])
   cluster_name  = var.cluster_name
   principal_arn = aws_iam_role.kro.arn
-  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+  policy_arn    = each.value
   access_scope {
     type = "cluster"
   }
 
-  depends_on = [time_sleep.capability_roles]
+  depends_on = [aws_eks_access_entry.kro]
 }
 
 resource "aws_eks_capability" "ack" {
