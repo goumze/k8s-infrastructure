@@ -49,6 +49,31 @@ resource "time_sleep" "capability_roles" {
   depends_on      = [aws_iam_role_policy.ack, aws_iam_role.kro]
 }
 
+# Cluster access for the capability roles so they can reconcile CRs and Secrets.
+# Created before the capabilities: a capability stays CREATING with AccessDenied
+# until its role has cluster access.
+resource "aws_eks_access_policy_association" "ack" {
+  cluster_name  = var.cluster_name
+  principal_arn = aws_iam_role.ack.arn
+  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+  access_scope {
+    type = "cluster"
+  }
+
+  depends_on = [time_sleep.capability_roles]
+}
+
+resource "aws_eks_access_policy_association" "kro" {
+  cluster_name  = var.cluster_name
+  principal_arn = aws_iam_role.kro.arn
+  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+  access_scope {
+    type = "cluster"
+  }
+
+  depends_on = [time_sleep.capability_roles]
+}
+
 resource "aws_eks_capability" "ack" {
   cluster_name              = var.cluster_name
   capability_name           = "ack"
@@ -63,7 +88,7 @@ resource "aws_eks_capability" "ack" {
     delete = "45m"
   }
 
-  depends_on = [time_sleep.capability_roles]
+  depends_on = [aws_eks_access_policy_association.ack]
 }
 
 resource "aws_eks_capability" "kro" {
@@ -79,28 +104,5 @@ resource "aws_eks_capability" "kro" {
     delete = "45m"
   }
 
-  depends_on = [time_sleep.capability_roles]
-}
-
-# Cluster access for the capability roles so they can reconcile CRs and Secrets.
-resource "aws_eks_access_policy_association" "ack" {
-  cluster_name  = var.cluster_name
-  principal_arn = aws_iam_role.ack.arn
-  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
-  access_scope {
-    type = "cluster"
-  }
-
-  depends_on = [aws_eks_capability.ack]
-}
-
-resource "aws_eks_access_policy_association" "kro" {
-  cluster_name  = var.cluster_name
-  principal_arn = aws_iam_role.kro.arn
-  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
-  access_scope {
-    type = "cluster"
-  }
-
-  depends_on = [aws_eks_capability.kro]
+  depends_on = [aws_eks_access_policy_association.kro]
 }
