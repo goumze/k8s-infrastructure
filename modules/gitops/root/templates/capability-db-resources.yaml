@@ -27,3 +27,5 @@ spec:
     syncOptions:
       - CreateNamespace=true
       - ServerSideApply=true
+      # The CapabilityDatabase CRD is created by the RGD in wave 1; skip dry-run until it exists.
+      - SkipDryRunOnMissingResource=true

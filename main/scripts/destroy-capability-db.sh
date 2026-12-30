@@ -68,4 +68,4 @@ wait_until_gone "CapabilityDatabase" capabilitydatabases.capability.fictional-ba
 wait_until_gone "ACK DBInstance (RDS)" dbinstances.rds.services.k8s.aws -n "$APP_NAMESPACE"
 wait_until_gone "ACK DBSubnetGroup" dbsubnetgroups.rds.services.k8s.aws -n "$APP_NAMESPACE"
 
-echo "Capability database removed. ACK drops the DBInstance only after RDS deletion (including the final snapshot) completes."
+echo "Capability database removed. ACK drops the DBInstance only after RDS deletion completes."

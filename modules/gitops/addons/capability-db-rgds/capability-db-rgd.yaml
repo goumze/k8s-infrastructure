@@ -73,5 +73,3 @@ spec:
           autoMinorVersionUpgrade: true
           copyTagsToSnapshot: true
           deletionProtection: ${schema.spec.deletionProtection}
-          skipFinalSnapshot: false
-          finalDBSnapshotIdentifier: ${schema.metadata.name}-final
