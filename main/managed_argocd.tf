@@ -106,8 +106,8 @@ resource "helm_release" "managed_root_apps" {
   name      = "platform-root-managed"
   chart     = local.root_chart_path
   namespace = local.managed_argocd_namespace
-  # Destroy waits for Argo to cascade-delete the capability RDS instance (final snapshot included).
-  timeout = 3600
+  # The capability RDS is removed by terraform_data.capability_db_teardown, which runs before this release is destroyed.
+  timeout = 900
   values = [yamlencode({
     chartContentHash  = local.root_chart_hash
     basePath          = "modules/gitops"
@@ -134,7 +134,7 @@ resource "helm_release" "managed_root_apps" {
     }
   })]
 
-  depends_on = [kubectl_manifest.managed_argocd_cluster, terraform_data.capability_db_teardown]
+  depends_on = [kubectl_manifest.managed_argocd_cluster]
 }
 
 output "managed_argocd_server_url" {
