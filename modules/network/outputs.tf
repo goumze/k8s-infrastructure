@@ -6,6 +6,13 @@ output "public_subnet_ids" {
   ]
 }
 
+output "db_subnet_ids" {
+  value = [
+    aws_subnet.db_1.id,
+    aws_subnet.db_2.id,
+  ]
+}
+
 output "cluster_security_group_id" {
   value = aws_security_group.cluster_sg.id
 }

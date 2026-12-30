@@ -174,6 +174,17 @@ Build with `apps/build-and-push.ps1 -Tag <tag>`. The script loads images locally
 
 In CI (`.github/workflows/terraform.yml`), core infrastructure (`main/`) and the ECR repository (`ecr/`, its own state) run in parallel. The blue and green image builds start once ECR exists. Argo CD syncs the infrastructure ARNs (guardrail ID, IRSA role) when `main/` finishes, so pods may briefly wait on image pulls until the builds push. Builds skip tags that already exist.
 
+### 4.4 Capability Database
+
+The grey capability apps (Balance Enquiry, Transaction Details, Statement Request, Change of Address, Cheque Book Request, KYC Update) are Flask services connected to the MCP servers. They share one relational store: RDS PostgreSQL 16.
+
+- Module: `modules/capability_db`, called from `main/capability_db.tf`. It runs as a single-AZ `db.t4g.micro` with gp3 storage, encryption, and `rds.force_ssl=1`. The master password is managed by RDS in Secrets Manager, so it never reaches Terraform state.
+- Network: two private DB subnets (`10.0.11.0/24`, `10.0.12.0/24`) in `modules/network/db_subnets.tf`. Their route table has no default route, and the instance is not publicly accessible. Port 5432 is open only to the EKS cluster and node security groups.
+- Schema: `apps/capability/migrations/0001_initial_schema.sql`. It holds `customers`, `kyc_records`, `accounts`, `addresses`, `transactions`, `statement_requests`, `cheque_book_requests`, and `audit_log`. It contains no seed data.
+- PII: the schema stores no raw Aadhaar or PAN values, only last-4 digits and tokens.
+
+Why RDS and not Aurora Serverless v2 or DynamoDB: RDS has the lowest idle cost, and the data is relational with constraints. The migration was applied to a `postgres:16` container and verified (one current address per type, verified-at and last-4 checks).
+
 ## 5. Key Settings
 
 | Setting | Value |
@@ -195,6 +206,8 @@ In CI (`.github/workflows/terraform.yml`), core infrastructure (`main/`) and the
 5. Confirm AgentCore runtimes require arm64 images.
 6. Build the `session store` and `agent evaluation suite` shown in the reference diagram (planned).
 7. Confirm Bedrock Guardrails `ApplyGuardrail` and the sensitive information filter are available in `ap-south-1`, so customer PII does not leave the region. The guardrail and its numbered version are defined in `modules/pii_guardrail` (Terraform), and the `pii-redaction` pod receives its IRSA role and guardrail ID. Wiring the app to call `ApplyGuardrail` is deferred to the app phase. Still open: confirm the PII entity types apply in `ap-south-1` with a real `terraform apply`, add custom regex for Indian identifiers (Aadhaar, PAN), and confirm the BLOCK vs ANONYMIZE policy per entity. Do not log the guardrail response, because its trace contains the original PII value.
+8. Create a lower-privilege Postgres role for the capability apps. The RDS master user should only run migrations. Decide whether the role comes from a migration or the postgresql provider.
+9. Decide the production settings for the capability database: `multi_az` (off for cost), `deletion_protection` (off so CI can destroy), and `skip_final_snapshot` (off, which creates a final snapshot).
 
 ## 7. Roadmap
 
