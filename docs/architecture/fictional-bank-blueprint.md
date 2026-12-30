@@ -147,7 +147,7 @@ Notes:
 - Workload nodes are Spot only. Karpenter NodePool `spot` is the only workload pool. The `system` pool holds the cluster system components. On `terraform destroy`, `main/karpenter_drain.tf` deletes the NodePool and NodeClaims and waits for their EC2 instances to terminate before the cluster is deleted.
 - Terraform state stays in the existing S3 backend, unchanged.
 
-### 4.2 GitOps Flow
+### 4.2 GitOps Flow with ARGO
 
 Argo CD syncs the root chart in `modules/gitops/root`. Each addon is one Application, ordered by sync wave.
 
