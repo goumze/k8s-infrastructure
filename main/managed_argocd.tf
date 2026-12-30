@@ -106,8 +106,7 @@ resource "helm_release" "managed_root_apps" {
   name      = "platform-root-managed"
   chart     = local.root_chart_path
   namespace = local.managed_argocd_namespace
-  # The capability RDS is removed by terraform_data.capability_db_teardown, which runs before this release is destroyed.
-  timeout = 900
+  timeout   = 900
   values = [yamlencode({
     chartContentHash  = local.root_chart_hash
     basePath          = "modules/gitops"
@@ -127,10 +126,6 @@ resource "helm_release" "managed_root_apps" {
       piiGuardrailId      = module.pii_guardrail.guardrail_id
       piiGuardrailVersion = module.pii_guardrail.guardrail_version
       piiRoleArn          = module.pii_guardrail.role_arn
-      capabilityDb = {
-        subnetIds        = module.network.db_subnet_ids
-        securityGroupIds = [module.capability_db_network.security_group_id]
-      }
     }
   })]
 

@@ -41,5 +41,5 @@ resource "kubectl_manifest" "spot_node_pool" {
     }
   })
 
-  depends_on = [module.eks_cluster, terraform_data.karpenter_drain]
+  depends_on = [module.eks_cluster]
 }
