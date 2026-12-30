@@ -19,7 +19,7 @@ resource "aws_security_group" "capability_db" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "postgres_from_eks" {
-  for_each = toset(var.allowed_security_group_ids)
+  for_each = var.allowed_security_group_ids
 
   security_group_id            = aws_security_group.capability_db.id
   referenced_security_group_id = each.value

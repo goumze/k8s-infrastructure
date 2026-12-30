@@ -14,8 +14,8 @@ variable "db_subnet_ids" {
 }
 
 variable "allowed_security_group_ids" {
-  description = "Security groups allowed to connect on 5432 (EKS cluster and node groups)."
-  type        = list(string)
+  description = "Security groups allowed to connect on 5432, keyed by a static name. Keys must be known at plan time; values may be unknown."
+  type        = map(string)
 }
 
 variable "engine_version" {

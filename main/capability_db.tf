@@ -1,9 +1,4 @@
 # Capability database (RDS PostgreSQL) for the grey capability apps.
-data "aws_eks_cluster" "this" {
-  name       = module.eks_cluster.cluster_name
-  depends_on = [module.eks_cluster]
-}
-
 module "capability_db" {
   source = "../modules/capability_db"
 
@@ -11,10 +6,11 @@ module "capability_db" {
   vpc_id        = module.network.vpc_id
   db_subnet_ids = module.network.db_subnet_ids
 
+  # Keys are static so for_each can be planned; values may be unknown until apply.
   # Auto Mode pods use the EKS-managed cluster security group, not the custom one.
-  allowed_security_group_ids = [
-    data.aws_eks_cluster.this.vpc_config[0].cluster_security_group_id,
-    module.network.cluster_security_group_id,
-    module.network.node_security_group_id,
-  ]
+  allowed_security_group_ids = {
+    eks_managed_cluster = module.eks_cluster.cluster_managed_security_group_id
+    custom_cluster      = module.network.cluster_security_group_id
+    custom_node         = module.network.node_security_group_id
+  }
 }

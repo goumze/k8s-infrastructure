@@ -3,6 +3,11 @@ output "cluster_name" {
   value       = aws_eks_cluster.main.name
 }
 
+output "cluster_managed_security_group_id" {
+  description = "EKS-managed cluster security group, used by Auto Mode nodes and pods"
+  value       = aws_eks_cluster.main.vpc_config[0].cluster_security_group_id
+}
+
 output "cluster_arn" {
   description = "EKS cluster ARN"
   value       = aws_eks_cluster.main.arn
