@@ -1,0 +1,80 @@
+# Applies the schema once the RDS instance exists. It runs as an Argo CD PostSync hook, so it starts
+# after the CapabilityDatabase resources sync. It skips the migration when the schema already exists.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: capability-db-migrations
+  namespace: {{ .Values.namespace }}
+data:
+  0001_initial_schema.sql: |
+{{ .Files.Get "files/0001_initial_schema.sql" | indent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: capability-db-migrate
+  namespace: {{ .Values.namespace }}
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 3600
+  template:
+    metadata:
+      labels:
+        app: capability-db-migrate
+    spec:
+      serviceAccountName: capability-db-migrate
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: {{ .Values.migrationImage | quote }}
+          env:
+            - name: PGUSER
+              value: {{ .Values.capabilityDb.masterUsername | quote }}
+            - name: PGDATABASE
+              value: {{ .Values.capabilityDb.dbName | quote }}
+            - name: PGPORT
+              value: "5432"
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.capabilityDb.masterPasswordSecretName | quote }}
+                  key: {{ .Values.capabilityDb.masterPasswordSecretKey | quote }}
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -eu
+              apk add --no-cache curl jq >/dev/null
+              API="https://kubernetes.default.svc/apis/capability.fictional-bank.io/v1alpha1/namespaces/{{ .Values.namespace }}/capabilitydatabases/fictional-bank-capability-db"
+              TOKEN=$(cat /var/run/secrets/kubernetes.io/serviceaccount/token)
+              CA=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+
+              # Wait for ACK to publish the RDS endpoint in the CapabilityDatabase status (RDS takes ~10-20 min).
+              HOST=""
+              for i in $(seq 1 180); do
+                HOST=$(curl -fsS --cacert "$CA" -H "Authorization: Bearer $TOKEN" "$API" | jq -r '.status.endpoint // empty') || HOST=""
+                [ -n "$HOST" ] && break
+                echo "Waiting for RDS endpoint ($i)"
+                sleep 20
+              done
+              [ -n "$HOST" ] || { echo "RDS endpoint not published"; exit 1; }
+              export PGHOST="$HOST"
+
+              until pg_isready -q; do echo "Waiting for PostgreSQL"; sleep 10; done
+
+              if [ "$(psql -tAc "SELECT to_regclass('public.customers') IS NOT NULL")" = "t" ]; then
+                echo "Schema already present, skipping migration"
+              else
+                psql -v ON_ERROR_STOP=1 -f /migrations/0001_initial_schema.sql
+              fi
+          volumeMounts:
+            - name: migrations
+              mountPath: /migrations
+              readOnly: true
+      volumes:
+        - name: migrations
+          configMap:
+            name: capability-db-migrations

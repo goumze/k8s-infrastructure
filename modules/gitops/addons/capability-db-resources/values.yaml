@@ -5,3 +5,11 @@ region: ap-south-1
 capabilityDb:
   subnetIds: []
   securityGroupIds: []
+  # Must match the RGD defaults in capability-db-rgd.yaml.
+  dbName: capability
+  masterUsername: capability_admin
+  masterPasswordSecretName: capability-db-master
+  masterPasswordSecretKey: password
+
+# psql and PostgreSQL client tools for the schema migration Job.
+migrationImage: postgres:16-alpine

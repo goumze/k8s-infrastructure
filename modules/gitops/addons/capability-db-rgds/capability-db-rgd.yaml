@@ -14,7 +14,7 @@ spec:
       allocatedStorage: integer | default=20
       maxAllocatedStorage: integer | default=100
       multiAZ: boolean | default=false
-      deletionProtection: boolean | default=true
+      deletionProtection: boolean | default=false
       backupRetentionDays: integer | default=7
       dbName: string | default=capability
       masterUsername: string | default=capability_admin

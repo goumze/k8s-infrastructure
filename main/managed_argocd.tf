@@ -133,7 +133,7 @@ resource "helm_release" "managed_root_apps" {
     }
   })]
 
-  depends_on = [kubectl_manifest.managed_argocd_cluster]
+  depends_on = [kubectl_manifest.managed_argocd_cluster, terraform_data.capability_db_teardown]
 }
 
 output "managed_argocd_server_url" {

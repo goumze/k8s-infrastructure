@@ -138,6 +138,38 @@ jobs:
       - name: Apply Terraform plan
         run: terraform apply -input=false -auto-approve tfplan
 
+  # Watches Argo CD after infra applies the root app. Prints every application and the
+  # resources it manages, and fails if they are not all Synced and Healthy in time.
+  argocd-sync:
+    name: Argo CD sync status
+    runs-on: ubuntu-latest
+    needs: [context, infra]
+    if: needs.context.outputs.apply == 'true' && needs.context.outputs.destroy != 'true'
+    timeout-minutes: 50
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+
+      # The CI principal has cluster admin through its EKS access entry (modules/cluster/eks_access.tf).
+      - name: Configure kubectl
+        env:
+          EKS_CLUSTER_NAME: ${{ vars.EKS_CLUSTER_NAME || 'fictional-bank-k8s' }}
+          AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
+        run: aws eks update-kubeconfig --name "$EKS_CLUSTER_NAME" --region "$AWS_REGION"
+
+      - name: Wait for Argo CD applications to be Synced and Healthy
+        env:
+          ARGOCD_WAIT_TIMEOUT: "2400"
+        run: bash .github/scripts/wait-for-argocd.sh
+
   # ECR runs in parallel with infra. It has its own state and no dependency on main/.
   ecr:
     name: ECR repository

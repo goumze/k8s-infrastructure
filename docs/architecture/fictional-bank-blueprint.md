@@ -144,7 +144,7 @@ flowchart TB
 ```
 
 Notes:
-- Workload nodes are Spot only. Karpenter NodePool `spot` is the only workload pool. The `system` pool holds the cluster system components.
+- Workload nodes are Spot only. Karpenter NodePool `spot` is the only workload pool. The `system` pool holds the cluster system components. On `terraform destroy`, `main/karpenter_drain.tf` deletes the NodePool and NodeClaims and waits for their EC2 instances to terminate before the cluster is deleted.
 - Terraform state stays in the existing S3 backend, unchanged.
 
 ### 4.2 GitOps Flow
@@ -179,12 +179,14 @@ In CI (`.github/workflows/terraform.yml`), core infrastructure (`main/`) and the
 The grey capability apps (Balance Enquiry, Transaction Details, Statement Request, Change of Address, Cheque Book Request, KYC Update) are Flask services connected to the MCP servers. They share one relational store: RDS PostgreSQL 16.
 
 - Provisioning: AWS ACK and KRO, not Terraform RDS modules. The `CapabilityDatabase` ResourceGraphDefinition (`modules/gitops/addons/capability-db-rgds/capability-db-rgd.yaml`) bundles an ACK `DBSubnetGroup` and `DBInstance`. It is applied in sync wave 1 by `modules/gitops/root/templates/capability-db-rgds.yaml`. The instance itself is a `CapabilityDatabase` in `fictional-bank`, rendered by `modules/gitops/addons/capability-db-resources` in wave 2.
-- Instance: managed RDS (not self-managed), single-AZ `db.t4g.micro` PostgreSQL 16 with gp3 storage, encryption, not publicly accessible, deletion protection on, and a final snapshot on delete. `multiAZ` defaults to false in the RGD.
+- Instance: managed RDS (not self-managed), single-AZ `db.t4g.micro` PostgreSQL 16 with gp3 storage, encryption, not publicly accessible, deletion protection off (so stack destroy can delete it), and a final snapshot on delete. `multiAZ` defaults to false in the RGD. On `terraform destroy`, `main/capability_db.tf` (`terraform_data.capability_db_teardown`) runs `main/scripts/destroy-capability-db.sh` after the Argo CD root release is uninstalled and before the Argo CD capability and cluster are deleted. Argo cascades the Application deletion, KRO and ACK delete the RDS instance, and the script waits until the DBInstance is gone. The final snapshot is kept (`skipFinalSnapshot: false`).
 - Terraform keeps only the network pieces: DB subnets (`modules/network/db_subnets.tf`) and the security group with ingress rules (`modules/capability_db_network`, called from `main/capability_db.tf`). The security group allows port 5432 only from the EKS managed cluster, custom cluster, and node security groups.
 - Master user and password: Terraform (`main/capability_db.tf`) generates the password with `random_password` and creates the Kubernetes Secret `capability-db-master` (key `password`) in namespace `fictional-bank`, which it also creates. ACK reads the Secret through `masterUserPassword`. The password is never committed to Git. It is stored in Terraform state (S3 backend), so the state bucket must stay encrypted and access-restricted.
 - Spot: RDS and Aurora do not support EC2 Spot. Decision: managed RDS, single-AZ. Cost is controlled by instance size and gp3 storage.
 - Database access: for now the capability apps connect as the RDS master user, using the password in the `capability-db-master` Secret. A lower-privilege role is a later change.
 - Schema: `apps/capability/migrations/0001_initial_schema.sql`. It holds `customers`, `kyc_records`, `accounts`, `addresses`, `transactions`, `statement_requests`, `cheque_book_requests`, and `audit_log`. It contains no seed data.
+- Schema apply: an Argo PostSync Job (`capability-db-migrate` in `modules/gitops/addons/capability-db-resources/templates/migration-job.yaml`) runs after the instance is synced. It waits for the CapabilityDatabase endpoint and for `pg_isready`, then applies the SQL with `psql`. It skips if `public.customers` already exists. The SQL is embedded from `files/0001_initial_schema.sql`, a copy of the apps migration that must be kept identical. Check progress with `kubectl logs job/capability-db-migrate -n fictional-bank`.
+- CI visibility: the `argocd-sync` job in `.github/workflows/terraform.yml` runs after `infra` on apply. It updates kubeconfig and runs `.github/scripts/wait-for-argocd.sh`. The script prints every Argo CD application and its resources with their Sync and Health status in the log, and writes tables to the step summary. It exits 1 if apps are not Synced and Healthy within `ARGOCD_WAIT_TIMEOUT` (default 2400s). It also prints the migration Job logs.
 - PII: the schema stores no raw Aadhaar or PAN values, only last-4 digits and tokens.
 
 Why RDS and not Aurora Serverless v2 or DynamoDB: RDS has the lowest idle cost, and the data is relational with constraints. The migration was applied to a `postgres:16` container and verified (one current address per type, verified-at and last-4 checks).
@@ -211,7 +213,7 @@ Why RDS and not Aurora Serverless v2 or DynamoDB: RDS has the lowest idle cost, 
 6. Build the `session store` and `agent evaluation suite` shown in the reference diagram (planned).
 7. Confirm Bedrock Guardrails `ApplyGuardrail` and the sensitive information filter are available in `ap-south-1`, so customer PII does not leave the region. The guardrail and its numbered version are defined in `modules/pii_guardrail` (Terraform), and the `pii-redaction` pod receives its IRSA role and guardrail ID. Wiring the app to call `ApplyGuardrail` is deferred to the app phase. Still open: confirm the PII entity types apply in `ap-south-1` with a real `terraform apply`, add custom regex for Indian identifiers (Aadhaar, PAN), and confirm the BLOCK vs ANONYMIZE policy per entity. Do not log the guardrail response, because its trace contains the original PII value.
 8. Create a lower-privilege Postgres role for the capability apps. Deferred: the apps use the master user for now.
-9. Production settings: `multiAZ` stays off (decided for now). Deletion protection stays on.
+9. Production settings: `multiAZ` stays off (decided for now). Deletion protection is off, per the stack-destroy requirement.
 10. Spot: decided. Managed RDS only.
 11. Confirm the ACK `DBInstance` and `DBSubnetGroup` field names against the installed CRDs (`kubectl explain`) before the first sync. They have not been verified against a live cluster.
 

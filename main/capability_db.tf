@@ -48,3 +48,28 @@ resource "kubectl_manifest" "capability_db_master_secret" {
 
   depends_on = [kubectl_manifest.capability_db_namespace]
 }
+
+# Destroy-time removal of the RDS instance. Terraform destroys the Argo CD root release first (it depends on
+# this resource), then this resource, then the Argo CD capability and the cluster. While Argo CD is still
+# running, the Applications' finalizers delete the CapabilityDatabase, and ACK deletes the RDS instance.
+resource "terraform_data" "capability_db_teardown" {
+  input = {
+    cluster_name = module.eks_cluster.cluster_name
+    region       = var.aws_region
+    argo_ns      = local.managed_argocd_namespace
+  }
+
+  depends_on = [aws_eks_capability.managed_argocd, module.eks_cluster]
+
+  provisioner "local-exec" {
+    when        = destroy
+    interpreter = ["bash", "-c"]
+    command     = "bash ${path.module}/scripts/destroy-capability-db.sh"
+    environment = {
+      CLUSTER_NAME   = self.input.cluster_name
+      AWS_REGION     = self.input.region
+      ARGO_NAMESPACE = self.input.argo_ns
+      APP_NAMESPACE  = "fictional-bank"
+    }
+  }
+}

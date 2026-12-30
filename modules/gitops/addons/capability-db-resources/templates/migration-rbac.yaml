@@ -1,0 +1,31 @@
+# Lets the schema migration Job read the CapabilityDatabase status to find the RDS endpoint.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: capability-db-migrate
+  namespace: {{ .Values.namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: capability-db-migrate
+  namespace: {{ .Values.namespace }}
+rules:
+  - apiGroups: ["capability.fictional-bank.io"]
+    resources: ["capabilitydatabases"]
+    resourceNames: ["fictional-bank-capability-db"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: capability-db-migrate
+  namespace: {{ .Values.namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: capability-db-migrate
+    namespace: {{ .Values.namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: capability-db-migrate
