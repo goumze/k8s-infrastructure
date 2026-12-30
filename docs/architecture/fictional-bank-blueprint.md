@@ -241,6 +241,12 @@ Decision: use **AgentCore Memory** for all three memory types.
 | Inter-agent shared state | AgentCore Memory events | One session or request |
 | Long-term / episodic | AgentCore Memory long-term strategies | Per customer, across sessions |
 
+Implemented in `modules/gitops/addons/agentcore-rgds/memory-rgd.yaml`:
+
+- Short-term: `eventExpiryDuration` (default 30 days) keeps raw events for the session.
+- Long-term: semantic facts (`/actors/{actorId}/facts`), session summaries (`/actors/{actorId}/sessions/{sessionId}`), and user preferences (`/actors/{actorId}/preferences`).
+- Observability (CloudWatch Omni, "enable and use omni"): each AgentRuntime sets `AWS_GENAI_CONTENT_EXTRACTION_OPT_OUT=true` and `OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=<observabilityStage>`, set in `agentcore-resources/values.yaml`. Tracing uses the account X-Ray trace destination `CloudWatchLogs` (Transaction Search), which is already ACTIVE in ap-south-1.
+
 Requirements and checks before build:
 
 - **Shared state fit:** Confirm event size limits, retention, and how to read specific keys. If shared state needs frequent small updates or exact lookups, move it to DynamoDB and keep AgentCore Memory for conversation and long-term memory.

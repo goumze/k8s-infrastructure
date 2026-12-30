@@ -20,4 +20,7 @@ spec:
     serverProtocol: HTTP
   environmentVariables:
     ERGO_MODEL_ID: {{ $.Values.modelId | quote }}
+    # CloudWatch Omni "enable and use omni": keep prompt/response content on spans and label the stage.
+    AWS_GENAI_CONTENT_EXTRACTION_OPT_OUT: "true"
+    OTEL_RESOURCE_ATTRIBUTES: {{ printf "deployment.environment.name=%s" $.Values.observabilityStage | quote }}
 {{- end }}

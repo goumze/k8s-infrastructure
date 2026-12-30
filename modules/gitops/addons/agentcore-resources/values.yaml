@@ -13,6 +13,9 @@ agentcoreRoleArns:
 
 modelId: amazon.ergo-1.0
 
+# Stage label for CloudWatch Omni (deployment.environment.name on every span).
+observabilityStage: dev
+
 # One AgentRuntime per green agent. Image: <registry>/<repo>:green-<name>-<imageTag>
 agents:
   - name: accounts-agent

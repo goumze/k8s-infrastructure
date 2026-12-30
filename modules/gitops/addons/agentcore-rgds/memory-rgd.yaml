@@ -27,5 +27,23 @@ spec:
             services.k8s.aws/region: ${schema.spec.region}
         spec:
           name: ${schema.spec.name}
+          # Short-term: raw events are kept for eventExpiryDuration days.
           eventExpiryDuration: ${schema.spec.eventExpiryDuration}
           memoryExecutionRoleARN: ${schema.spec.memoryExecutionRoleARN}
+          # Long-term: extracted facts, session summaries and user preferences.
+          memoryStrategies:
+            - semanticMemoryStrategy:
+                name: customer_facts
+                description: Long-term facts extracted from customer conversations
+                namespaceTemplates:
+                  - /actors/{actorId}/facts
+            - summaryMemoryStrategy:
+                name: session_summaries
+                description: Summaries of each conversation session
+                namespaceTemplates:
+                  - /actors/{actorId}/sessions/{sessionId}
+            - userPreferenceMemoryStrategy:
+                name: user_preferences
+                description: Preferences expressed by the customer
+                namespaceTemplates:
+                  - /actors/{actorId}/preferences
