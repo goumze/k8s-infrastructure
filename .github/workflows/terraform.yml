@@ -37,256 +37,53 @@ concurrency:
 
 jobs:
   # Decides whether this run applies or destroys, and reads image tags from source.
-  context:
-    name: Resolve run mode
-    runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/feature/fictional_bank'
-    outputs:
-      apply: ${{ steps.mode.outputs.apply }}
-      destroy: ${{ steps.mode.outputs.destroy }}
-      blue_tag: ${{ steps.tags.outputs.blue_tag }}
-      green_tag: ${{ steps.tags.outputs.green_tag }}
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Resolve apply and destroy
-        id: mode
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          APPLY_INPUT: ${{ inputs.apply }}
-          DESTROY_INPUT: ${{ inputs.destroy }}
-        run: |
-          if [ "$EVENT_NAME" = "push" ] || [ "$APPLY_INPUT" = "true" ]; then
-            echo "apply=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "apply=false" >> "$GITHUB_OUTPUT"
-          fi
-          if [ "$DESTROY_INPUT" = "true" ]; then
-            echo "destroy=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "destroy=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Read image tags
-        id: tags
-        run: |
-          blue_tag=$(sed -n 's/^imageTag: *//p' modules/gitops/addons/fictional-bank-apps/values.yaml)
-          green_tag=$(sed -n '/variable "agent_image_tag"/,/^}/p' main/variables.tf | sed -n 's/.*default *= *"\(.*\)".*/\1/p')
-          echo "blue_tag=$blue_tag" >> "$GITHUB_OUTPUT"
-          echo "green_tag=$green_tag" >> "$GITHUB_OUTPUT"
-
-  infra:
-    name: Infrastructure
-    runs-on: ubuntu-latest
-    needs: context
-    if: needs.context.outputs.destroy != 'true'
-    defaults:
-      run:
-        working-directory: main
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: 1.9.8
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
-
-      # The cluster uses API auth mode, so the CI identity needs an EKS access entry
-      # (created via ci_principal_arn) before the kubernetes/helm providers can authenticate.
-      - name: Export CI principal ARN
-        env:
-          CI_PRINCIPAL_ARN: ${{ vars.CI_PRINCIPAL_ARN }}
-        run: |
-          if [ -n "$CI_PRINCIPAL_ARN" ]; then
-            echo "TF_VAR_ci_principal_arn=$CI_PRINCIPAL_ARN" >> "$GITHUB_ENV"
-          fi
-
-      # Identity Center admin is supplied as a JSON secret so no personal data is committed.
-      - name: Export Argo CD Identity Center admin
-        env:
-          ARGOCD_IDENTITY_ADMIN: ${{ secrets.ARGOCD_IDENTITY_ADMIN }}
-        run: |
-          if [ -n "$ARGOCD_IDENTITY_ADMIN" ]; then
-            echo "TF_VAR_argocd_identity_admin=$ARGOCD_IDENTITY_ADMIN" >> "$GITHUB_ENV"
-          fi
-
-      - name: Check Terraform formatting
-        working-directory: .
-        run: terraform fmt -check -recursive
-
-      - name: Initialize Terraform
-        run: terraform init -input=false
-
-      - name: Validate Terraform
-        run: terraform validate
-
-      - name: Create Terraform plan
-        run: terraform plan -input=false -out=tfplan
-
-      # Identity Center is applied first (module.identity_center), then the managed
-      # Argo CD capability, then the platform root app.
-      - name: Apply Terraform plan
-        run: terraform apply -input=false -auto-approve tfplan
-
-  # ECR runs in parallel with infra. It has its own state and no dependency on main/.
-  ecr:
-    name: ECR repository
-    runs-on: ubuntu-latest
-    needs: context
-    #if: needs.context.outputs.apply == 'true' && needs.context.outputs.destroy != 'true'
-    defaults:
-      run:
-        working-directory: ecr
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: 1.9.8
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
-
-      - name: Initialize Terraform
-        run: terraform init -input=false
-
-      - name: Validate Terraform
-        run: terraform validate
-
-      - name: Apply ECR repository
-        run: terraform apply -input=false -auto-approve
-
-  # Blue and green images build in parallel once the ECR repository exists.
-  build-blue:
-    name: Build blue ${{ matrix.service }}
-    runs-on: ubuntu-latest
-    needs: [context, ecr]
-    strategy:
-      fail-fast: false
-      matrix:
-        service: [ui, api, pii-redaction, authorisation]
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
-
-      - name: Log in to Amazon ECR
-        id: login
-        uses: aws-actions/amazon-ecr-login@v2
-
-      # Repository tags are immutable, so skip a tag that was already pushed.
-      - name: Check whether image tag exists
-        id: exists
-        env:
-          TAG: blue-${{ matrix.service }}-${{ needs.context.outputs.blue_tag }}
-        run: |
-          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="$TAG" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Set up Docker Buildx
-        if: steps.exists.outputs.exists != 'true'
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build and push image
-        if: steps.exists.outputs.exists != 'true'
-        uses: docker/build-push-action@v6
-        with:
-          context: apps
-          file: apps/blue/Dockerfile
-          platforms: linux/amd64
-          build-args: SERVICE=${{ matrix.service }}
-          push: true
-          tags: ${{ steps.login.outputs.registry }}/${{ env.ECR_REPOSITORY }}:blue-${{ matrix.service }}-${{ needs.context.outputs.blue_tag }}
-
-  build-green:
-    name: Build green ${{ matrix.agent }}
-    runs-on: ubuntu-latest
-    needs: [context, ecr]
-    strategy:
-      fail-fast: false
-      matrix:
-        agent: [accounts-agent, transaction-agent, service-agent, coordinator]
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
-
-      - name: Log in to Amazon ECR
-        id: login
-        uses: aws-actions/amazon-ecr-login@v2
-
-      # Repository tags are immutable, so skip a tag that was already pushed.
-      - name: Check whether image tag exists
-        id: exists
-        env:
-          TAG: green-${{ matrix.agent }}-${{ needs.context.outputs.green_tag }}
-        run: |
-          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="$TAG" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      # AgentCore runtimes run arm64, so the green images are emulated with QEMU on amd64 runners.
-      - name: Set up QEMU
-        if: steps.exists.outputs.exists != 'true'
-        uses: docker/setup-qemu-action@v3
-
-      - name: Set up Docker Buildx
-        if: steps.exists.outputs.exists != 'true'
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build and push image
-        if: steps.exists.outputs.exists != 'true'
-        uses: docker/build-push-action@v6
-        with:
-          context: apps/green
-          file: apps/green/Dockerfile
-          platforms: linux/arm64
-          build-args: AGENT=${{ matrix.agent }}
-          push: true
-          tags: ${{ steps.login.outputs.registry }}/${{ env.ECR_REPOSITORY }}:green-${{ matrix.agent }}-${{ needs.context.outputs.green_tag }}
-
-  # Destroy runs only when requested. ECR goes first because it was created last.
-  # destroy:
-  #   name: Destroy
+  # context:
+  #   name: Resolve run mode
   #   runs-on: ubuntu-latest
-  #   #needs: context
-  #   #if: needs.context.outputs.destroy == 'true'
+  #   if: github.ref == 'refs/heads/feature/fictional_bank'
+  #   outputs:
+  #     apply: ${{ steps.mode.outputs.apply }}
+  #     destroy: ${{ steps.mode.outputs.destroy }}
+  #     blue_tag: ${{ steps.tags.outputs.blue_tag }}
+  #     green_tag: ${{ steps.tags.outputs.green_tag }}
+  #   steps:
+  #     - name: Check out repository
+  #       uses: actions/checkout@v4
+
+  #     - name: Resolve apply and destroy
+  #       id: mode
+  #       env:
+  #         EVENT_NAME: ${{ github.event_name }}
+  #         APPLY_INPUT: ${{ inputs.apply }}
+  #         DESTROY_INPUT: ${{ inputs.destroy }}
+  #       run: |
+  #         if [ "$EVENT_NAME" = "push" ] || [ "$APPLY_INPUT" = "true" ]; then
+  #           echo "apply=true" >> "$GITHUB_OUTPUT"
+  #         else
+  #           echo "apply=false" >> "$GITHUB_OUTPUT"
+  #         fi
+  #         if [ "$DESTROY_INPUT" = "true" ]; then
+  #           echo "destroy=true" >> "$GITHUB_OUTPUT"
+  #         else
+  #           echo "destroy=false" >> "$GITHUB_OUTPUT"
+  #         fi
+
+  #     - name: Read image tags
+  #       id: tags
+  #       run: |
+  #         blue_tag=$(sed -n 's/^imageTag: *//p' modules/gitops/addons/fictional-bank-apps/values.yaml)
+  #         green_tag=$(sed -n '/variable "agent_image_tag"/,/^}/p' main/variables.tf | sed -n 's/.*default *= *"\(.*\)".*/\1/p')
+  #         echo "blue_tag=$blue_tag" >> "$GITHUB_OUTPUT"
+  #         echo "green_tag=$green_tag" >> "$GITHUB_OUTPUT"
+
+  # infra:
+  #   name: Infrastructure
+  #   runs-on: ubuntu-latest
+  #   needs: context
+  #   if: needs.context.outputs.destroy != 'true'
+  #   defaults:
+  #     run:
+  #       working-directory: main
 
   #   steps:
   #     - name: Check out repository
@@ -304,6 +101,8 @@ jobs:
   #         aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
   #         aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
 
+  #     # The cluster uses API auth mode, so the CI identity needs an EKS access entry
+  #     # (created via ci_principal_arn) before the kubernetes/helm providers can authenticate.
   #     - name: Export CI principal ARN
   #       env:
   #         CI_PRINCIPAL_ARN: ${{ vars.CI_PRINCIPAL_ARN }}
@@ -312,6 +111,7 @@ jobs:
   #           echo "TF_VAR_ci_principal_arn=$CI_PRINCIPAL_ARN" >> "$GITHUB_ENV"
   #         fi
 
+  #     # Identity Center admin is supplied as a JSON secret so no personal data is committed.
   #     - name: Export Argo CD Identity Center admin
   #       env:
   #         ARGOCD_IDENTITY_ADMIN: ${{ secrets.ARGOCD_IDENTITY_ADMIN }}
@@ -320,14 +120,214 @@ jobs:
   #           echo "TF_VAR_argocd_identity_admin=$ARGOCD_IDENTITY_ADMIN" >> "$GITHUB_ENV"
   #         fi
 
-  #     - name: Destroy ECR repository
-  #       working-directory: ecr
-  #       run: |
-  #         terraform init -input=false
-  #         terraform destroy -input=false -auto-approve
+  #     - name: Check Terraform formatting
+  #       working-directory: .
+  #       run: terraform fmt -check -recursive
 
-  #     - name: Destroy infrastructure
-  #       working-directory: main
+  #     - name: Initialize Terraform
+  #       run: terraform init -input=false
+
+  #     - name: Validate Terraform
+  #       run: terraform validate
+
+  #     - name: Create Terraform plan
+  #       run: terraform plan -input=false -out=tfplan
+
+  #     # Identity Center is applied first (module.identity_center), then the managed
+  #     # Argo CD capability, then the platform root app.
+  #     - name: Apply Terraform plan
+  #       run: terraform apply -input=false -auto-approve tfplan
+
+  # # ECR runs in parallel with infra. It has its own state and no dependency on main/.
+  # ecr:
+  #   name: ECR repository
+  #   runs-on: ubuntu-latest
+  #   needs: context
+  #   #if: needs.context.outputs.apply == 'true' && needs.context.outputs.destroy != 'true'
+  #   defaults:
+  #     run:
+  #       working-directory: ecr
+
+  #   steps:
+  #     - name: Check out repository
+  #       uses: actions/checkout@v4
+
+  #     - name: Set up Terraform
+  #       uses: hashicorp/setup-terraform@v3
+  #       with:
+  #         terraform_version: 1.9.8
+
+  #     - name: Configure AWS credentials
+  #       uses: aws-actions/configure-aws-credentials@v4
+  #       with:
+  #         aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+  #         aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+  #         aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+
+  #     - name: Initialize Terraform
+  #       run: terraform init -input=false
+
+  #     - name: Validate Terraform
+  #       run: terraform validate
+
+  #     - name: Apply ECR repository
+  #       run: terraform apply -input=false -auto-approve
+
+  # # Blue and green images build in parallel once the ECR repository exists.
+  # build-blue:
+  #   name: Build blue ${{ matrix.service }}
+  #   runs-on: ubuntu-latest
+  #   needs: [context, ecr]
+  #   strategy:
+  #     fail-fast: false
+  #     matrix:
+  #       service: [ui, api, pii-redaction, authorisation]
+
+  #   steps:
+  #     - name: Check out repository
+  #       uses: actions/checkout@v4
+
+  #     - name: Configure AWS credentials
+  #       uses: aws-actions/configure-aws-credentials@v4
+  #       with:
+  #         aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+  #         aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+  #         aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+
+  #     - name: Log in to Amazon ECR
+  #       id: login
+  #       uses: aws-actions/amazon-ecr-login@v2
+
+  #     # Repository tags are immutable, so skip a tag that was already pushed.
+  #     - name: Check whether image tag exists
+  #       id: exists
+  #       env:
+  #         TAG: blue-${{ matrix.service }}-${{ needs.context.outputs.blue_tag }}
   #       run: |
-  #         terraform init -input=false
-  #         terraform destroy -input=false -auto-approve
+  #         if aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="$TAG" >/dev/null 2>&1; then
+  #           echo "exists=true" >> "$GITHUB_OUTPUT"
+  #         else
+  #           echo "exists=false" >> "$GITHUB_OUTPUT"
+  #         fi
+
+  #     - name: Set up Docker Buildx
+  #       if: steps.exists.outputs.exists != 'true'
+  #       uses: docker/setup-buildx-action@v3
+
+  #     - name: Build and push image
+  #       if: steps.exists.outputs.exists != 'true'
+  #       uses: docker/build-push-action@v6
+  #       with:
+  #         context: apps
+  #         file: apps/blue/Dockerfile
+  #         platforms: linux/amd64
+  #         build-args: SERVICE=${{ matrix.service }}
+  #         push: true
+  #         tags: ${{ steps.login.outputs.registry }}/${{ env.ECR_REPOSITORY }}:blue-${{ matrix.service }}-${{ needs.context.outputs.blue_tag }}
+
+  # build-green:
+  #   name: Build green ${{ matrix.agent }}
+  #   runs-on: ubuntu-latest
+  #   needs: [context, ecr]
+  #   strategy:
+  #     fail-fast: false
+  #     matrix:
+  #       agent: [accounts-agent, transaction-agent, service-agent, coordinator]
+
+  #   steps:
+  #     - name: Check out repository
+  #       uses: actions/checkout@v4
+
+  #     - name: Configure AWS credentials
+  #       uses: aws-actions/configure-aws-credentials@v4
+  #       with:
+  #         aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+  #         aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+  #         aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+
+  #     - name: Log in to Amazon ECR
+  #       id: login
+  #       uses: aws-actions/amazon-ecr-login@v2
+
+  #     # Repository tags are immutable, so skip a tag that was already pushed.
+  #     - name: Check whether image tag exists
+  #       id: exists
+  #       env:
+  #         TAG: green-${{ matrix.agent }}-${{ needs.context.outputs.green_tag }}
+  #       run: |
+  #         if aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="$TAG" >/dev/null 2>&1; then
+  #           echo "exists=true" >> "$GITHUB_OUTPUT"
+  #         else
+  #           echo "exists=false" >> "$GITHUB_OUTPUT"
+  #         fi
+
+  #     # AgentCore runtimes run arm64, so the green images are emulated with QEMU on amd64 runners.
+  #     - name: Set up QEMU
+  #       if: steps.exists.outputs.exists != 'true'
+  #       uses: docker/setup-qemu-action@v3
+
+  #     - name: Set up Docker Buildx
+  #       if: steps.exists.outputs.exists != 'true'
+  #       uses: docker/setup-buildx-action@v3
+
+  #     - name: Build and push image
+  #       if: steps.exists.outputs.exists != 'true'
+  #       uses: docker/build-push-action@v6
+  #       with:
+  #         context: apps/green
+  #         file: apps/green/Dockerfile
+  #         platforms: linux/arm64
+  #         build-args: AGENT=${{ matrix.agent }}
+  #         push: true
+  #         tags: ${{ steps.login.outputs.registry }}/${{ env.ECR_REPOSITORY }}:green-${{ matrix.agent }}-${{ needs.context.outputs.green_tag }}
+
+  # Destroy runs only when requested. ECR goes first because it was created last.
+  destroy:
+    name: Destroy
+    runs-on: ubuntu-latest
+    #needs: context
+    #if: needs.context.outputs.destroy == 'true'
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+
+      - name: Export CI principal ARN
+        env:
+          CI_PRINCIPAL_ARN: ${{ vars.CI_PRINCIPAL_ARN }}
+        run: |
+          if [ -n "$CI_PRINCIPAL_ARN" ]; then
+            echo "TF_VAR_ci_principal_arn=$CI_PRINCIPAL_ARN" >> "$GITHUB_ENV"
+          fi
+
+      - name: Export Argo CD Identity Center admin
+        env:
+          ARGOCD_IDENTITY_ADMIN: ${{ secrets.ARGOCD_IDENTITY_ADMIN }}
+        run: |
+          if [ -n "$ARGOCD_IDENTITY_ADMIN" ]; then
+            echo "TF_VAR_argocd_identity_admin=$ARGOCD_IDENTITY_ADMIN" >> "$GITHUB_ENV"
+          fi
+
+      - name: Destroy ECR repository
+        working-directory: ecr
+        run: |
+          terraform init -input=false
+          terraform destroy -input=false -auto-approve
+
+      - name: Destroy infrastructure
+        working-directory: main
+        run: |
+          terraform init -input=false
+          terraform destroy -input=false -auto-approve
