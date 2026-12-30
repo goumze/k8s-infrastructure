@@ -77,6 +77,7 @@ flowchart LR
 | Memory | AgentCore resource | KRO `AgentCoreMemory` | `fictional_bank_memory` |
 | Browser | AgentCore resource | KRO `AgentCoreBrowser` | `fictional_bank_browser` |
 | Gateway (MCP server) | AgentCore resource | KRO `AgentCoreGateway` | `fictional-bank-gateway` |
+| Capability DB | RDS PostgreSQL 16 (Terraform) | `modules/capability_db`, `main/capability_db.tf` | Private RDS instance `fictional-bank-capability-db`; schema in `apps/capability/migrations` |
 
 ### 3.2 Agent Interaction
 
@@ -128,7 +129,11 @@ flowchart TB
                 ack[ACK capability]
                 kro[KRO capability]
             end
+            subgraph dbsn [DB subnets - private, no internet route]
+                rds[(RDS PostgreSQL 16 - capability DB)]
+            end
         end
+        sm[(Secrets Manager - RDS master password)]
         ecr[(ECR repo fictional-bank)]
         bedrock[Bedrock AgentCore]
         roles[[AgentCore IAM roles - runtime memory browser gateway]]
@@ -141,10 +146,13 @@ flowchart TB
     roles -.-> bedrock
     bedrock -->|pull images| ecr
     kar -->|Spot nodes| ns
+    ns -. "TCP 5432, planned" .-> rds
+    rds -.->|managed master secret| sm
 ```
 
 Notes:
 - Workload nodes are Spot only. Karpenter NodePool `spot` is the only workload pool. The `system` pool holds the cluster system components.
+- The capability DB is a single-AZ RDS instance in the private DB subnets. It is provisioned by Terraform, not by Argo CD or ACK/KRO.
 - Terraform state stays in the existing S3 backend, unchanged.
 
 ### 4.2 GitOps Flow with ARGO
@@ -160,6 +168,8 @@ flowchart LR
     root -->|wave 2| apps[fictional-bank-apps: blue Deployments]
     rgds --> res
 ```
+
+Each child Application has the `resources-finalizer.argocd.argoproj.io` finalizer. On `terraform destroy`, Helm removes the root Application, and Argo deletes the children and the resources they manage, including the ACK/KRO AgentCore resources. The destroy waits for that cascade. The capability DB is not in this chart, so Terraform removes it directly.
 
 ### 4.3 Image Build and Naming
 
@@ -178,7 +188,16 @@ In CI (`.github/workflows/terraform.yml`), core infrastructure (`main/`) and the
 
 The grey capability apps (Balance Enquiry, Transaction Details, Statement Request, Change of Address, Cheque Book Request, KYC Update) are Flask services connected to the MCP servers. They share one relational store: RDS PostgreSQL 16.
 
-- Provisioning: Terraform. The `modules/capability_db` module (called from `main/capability_db.tf`) creates a single-AZ `aws_db_instance` (PostgreSQL 16, `db.t4g.micro`, gp3, encrypted, not publicly accessible, `rds.force_ssl=1`). It also creates the DB subnet group and the security group. The ACK and KRO capabilities and their RGDs are removed.
+- Provisioning: Terraform. The `modules/capability_db` module (called from `main/capability_db.tf`) creates a single-AZ `aws_db_instance` (PostgreSQL 16, `db.t4g.micro`, gp3, encrypted, not publicly accessible, `rds.force_ssl=1`). It also creates the DB subnet group and the security group. The DB is not managed through ACK or KRO. The ACK and KRO capabilities remain for the AgentCore resources only.
+
+```mermaid
+flowchart LR
+    tf[Terraform main/capability_db.tf] -->|creates| rds[(RDS PostgreSQL 16 - db.t4g.micro, single-AZ)]
+    tf -->|creates| sg[Security group - TCP 5432 from EKS and node SGs]
+    rds -->|manage_master_user_password| sm[(Secrets Manager)]
+    apps[Capability apps - planned, EKS] -. TLS 5432 .-> rds
+    op[Operator inside VPC] -->|psql 0001 migration| rds
+```
 - Instance: deletion protection off, so `terraform destroy` removes RDS. `skip_final_snapshot` is false, so destroy takes a final snapshot named `fictional-bank-capability-db-final`. Set `skip_final_snapshot = true` in `main/capability_db.tf` if you want no snapshot.
 - Network access: the security group allows port 5432 only from the EKS managed cluster, custom cluster, and node security groups.
 - Master user and password: RDS generates and stores the master password in Secrets Manager (`manage_master_user_password = true`). The password never appears in Terraform state or Git. Terraform outputs `master_user_secret_arn`. Retrieve it with `aws secretsmanager get-secret-value --secret-id <arn>`. The secret JSON holds `username` and `password`.
@@ -200,6 +219,7 @@ Why RDS and not Aurora Serverless v2 or DynamoDB: RDS has the lowest idle cost, 
 | Git branch for GitOps | `feature/fictional_bank` |
 | Model | `amazon.ergo-1.0` |
 | Stack name prefix | `fictional-bank` |
+| Capability DB | RDS PostgreSQL 16, `db.t4g.micro`, single-AZ, private, database `capability` |
 
 ## 6. Open Items
 
@@ -213,7 +233,7 @@ Why RDS and not Aurora Serverless v2 or DynamoDB: RDS has the lowest idle cost, 
 8. Create a lower-privilege Postgres role for the capability apps. Deferred: the apps use the master user for now.
 9. Production settings: `multiAZ` stays off (decided for now). Deletion protection is off, per the stack-destroy requirement.
 10. Spot: decided. Managed RDS only.
-11. Confirm the ACK `DBInstance` and `DBSubnetGroup` field names against the installed CRDs (`kubectl explain`) before the first sync. They have not been verified against a live cluster.
+11. Schema apply and access: the capability DB is private, so the `0001` migration cannot be run from a laptop or a GitHub-hosted runner. Decide how to reach it (public access restricted to a specific CIDR, or a bastion or port-forward from inside the VPC). Public access also needs the DB moved to public subnets with an internet route, because `publicly_accessible = true` alone does not make a private subnet reachable.
 
 ## 7. Roadmap
 
