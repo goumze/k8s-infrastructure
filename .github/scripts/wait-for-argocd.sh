@@ -27,6 +27,16 @@ print_resources() {
     done
 }
 
+# Prints the failure messages Argo CD holds for apps that are not Synced and Healthy.
+print_problems() {
+  jq -r '.items[] | select(.status.sync.status != "Synced" or .status.health.status != "Healthy") |
+    "APP \(.metadata.name): sync=\(.status.sync.status // "Unknown") health=\(.status.health.status // "Unknown") health-message=\(.status.health.message // "-")",
+    (if .status.operationState.phase == "Failed" or .status.operationState.phase == "Error" then "  operation \(.status.operationState.phase): \(.status.operationState.message // "-")" else empty end),
+    (.status.conditions // [] | .[] | "  condition \(.type): \(.message)"),
+    ((.status.resources // [])[] | select((.health.status // "Healthy") != "Healthy" or (.status // "Synced") != "Synced") |
+      "  resource \(.kind)/\(.name) sync=\(.status // "-") health=\(.health.status // "-") message=\(.health.message // "-")")' <<<"$1"
+}
+
 write_summary() {
   [[ -n "${GITHUB_STEP_SUMMARY:-}" ]] || return 0
   {
@@ -59,6 +69,8 @@ while true; do
   print_apps "$json"
   echo
   print_resources "$json"
+  echo
+  print_problems "$json"
   echo "::endgroup::"
 
   if (( total > 0 && healthy == total )); then
@@ -67,6 +79,9 @@ while true; do
   fi
   if (( elapsed >= TIMEOUT )); then
     echo "::error::Argo CD applications not Synced and Healthy after ${TIMEOUT}s."
+    echo "::group::Argo CD failure details"
+    print_problems "$json"
+    echo "::endgroup::"
     write_summary "$json"
     exit 1
   fi
