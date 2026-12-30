@@ -106,7 +106,8 @@ resource "helm_release" "managed_root_apps" {
   name      = "platform-root-managed"
   chart     = local.root_chart_path
   namespace = local.managed_argocd_namespace
-  timeout   = 900
+  # Destroy waits for Argo to cascade-delete the capability RDS instance (final snapshot included).
+  timeout = 3600
   values = [yamlencode({
     chartContentHash  = local.root_chart_hash
     basePath          = "modules/gitops"
