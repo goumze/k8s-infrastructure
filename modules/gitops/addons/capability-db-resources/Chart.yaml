@@ -1,0 +1,5 @@
+apiVersion: v2
+name: capability-db-resources
+description: Capability PostgreSQL database instance (via the CapabilityDatabase KRO RGD, which wraps ACK RDS resources).
+type: application
+version: 0.1.0

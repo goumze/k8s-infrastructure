@@ -126,6 +126,10 @@ resource "helm_release" "managed_root_apps" {
       piiGuardrailId      = module.pii_guardrail.guardrail_id
       piiGuardrailVersion = module.pii_guardrail.guardrail_version
       piiRoleArn          = module.pii_guardrail.role_arn
+      capabilityDb = {
+        subnetIds        = module.network.db_subnet_ids
+        securityGroupIds = [module.capability_db_network.security_group_id]
+      }
     }
   })]
 

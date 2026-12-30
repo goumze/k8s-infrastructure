@@ -21,3 +21,6 @@ fictionalBank:
   piiGuardrailId: ""
   piiGuardrailVersion: ""
   piiRoleArn: ""
+  capabilityDb:
+    subnetIds: []
+    securityGroupIds: []
