@@ -38,6 +38,28 @@ data "aws_iam_policy_document" "ack" {
   }
 }
 
+# ACK RDS controller manages the capability database (DBSubnetGroup, DBInstance). It reads VPC
+# details (subnets, security groups) to validate the DBInstance inputs.
+data "aws_iam_policy_document" "ack_rds" {
+  statement {
+    sid       = "RdsCapabilityDatabase"
+    actions   = ["rds:*"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "ReadVpcForRds"
+    actions   = ["ec2:DescribeSubnets", "ec2:DescribeSecurityGroups", "ec2:DescribeVpcs", "ec2:DescribeAvailabilityZones"]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role_policy" "ack_rds" {
+  name   = "rds-capability-database"
+  role   = aws_iam_role.ack.id
+  policy = data.aws_iam_policy_document.ack_rds.json
+}
+
 resource "aws_iam_role_policy" "ack" {
   name   = "agentcore-control-plane"
   role   = aws_iam_role.ack.id
@@ -46,7 +68,7 @@ resource "aws_iam_role_policy" "ack" {
 
 resource "time_sleep" "capability_roles" {
   create_duration = "30s"
-  depends_on      = [aws_iam_role_policy.ack, aws_iam_role.kro]
+  depends_on      = [aws_iam_role_policy.ack, aws_iam_role_policy.ack_rds, aws_iam_role.kro]
 }
 
 # Access entries for the capability roles, mirroring the Argo CD capability pattern.
