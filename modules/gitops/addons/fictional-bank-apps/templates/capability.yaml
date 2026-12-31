@@ -1,0 +1,60 @@
+# Capability Flask services. Image: <registry>/<repo>:cap-<service>-<imageTag>
+# One IRSA ServiceAccount is shared by all six; it reads the RDS master secret.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: capability
+  namespace: {{ .Values.namespace }}
+  annotations:
+    eks.amazonaws.com/role-arn: {{ .Values.capabilityRoleArn | quote }}
+{{- range .Values.capabilityServices }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ . }}
+  namespace: {{ $.Values.namespace }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ . }}
+  template:
+    metadata:
+      labels:
+        app: {{ . }}
+    spec:
+      serviceAccountName: capability
+      containers:
+        - name: {{ . }}
+          image: {{ printf "%s/%s:cap-%s-%s" $.Values.ecrRegistry $.Values.ecrRepository . $.Values.imageTag | quote }}
+          env:
+            - name: AWS_REGION
+              value: {{ $.Values.region | quote }}
+            - name: DB_HOST
+              value: {{ $.Values.dbHost | quote }}
+            - name: DB_PORT
+              value: {{ $.Values.dbPort | quote }}
+            - name: DB_NAME
+              value: {{ $.Values.dbName | quote }}
+            - name: DB_SECRET_ARN
+              value: {{ $.Values.dbSecretArn | quote }}
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ . }}
+  namespace: {{ $.Values.namespace }}
+spec:
+  selector:
+    app: {{ . }}
+  ports:
+    - port: 80
+      targetPort: 8080
+{{- end }}

@@ -179,6 +179,7 @@ One ECR repository holds every image. Tags are immutable, so every build needs a
 |---|---|---|---|
 | Green agents | linux/arm64 | `apps/green` with `--build-arg AGENT=<name>` | `green-<agent>-<tag>` |
 | Blue apps | linux/amd64 | `apps/` with `--build-arg SERVICE=<name>` | `blue-<svc>-<tag>` |
+| Capability apps | linux/amd64 | `apps/` with `--build-arg SERVICE=<name>` and `apps/capability/Dockerfile` | `cap-<svc>-<tag>` |
 
 Build with `apps/build-and-push.ps1 -Tag <tag>`. The script loads images locally by default. Add `-Push` to push to ECR.
 
@@ -195,9 +196,24 @@ flowchart LR
     tf[Terraform main/capability_db.tf] -->|creates| rds[(RDS PostgreSQL 16 - db.t4g.micro, single-AZ)]
     tf -->|creates| sg[Security group - TCP 5432 from EKS and node SGs]
     rds -->|manage_master_user_password| sm[(Secrets Manager)]
-    apps[Capability apps - planned, EKS] -. TLS 5432 .-> rds
+    apps[Capability apps, EKS, Argo CD managed] -. TLS 5432 .-> rds
     op[Operator inside VPC] -->|psql 0001 migration| rds
 ```
+
+#### Capability apps
+
+Six plain Flask REST services (no AI or agent logic) that the future MCP servers call. Source is in `apps/capability/`. Each service is one `app.py`, and they share the `common/` package (DB pool, validation, audit, lookups).
+
+| Service | Endpoints (under `/api/v1`) |
+|---|---|
+| balance-enquiry | `GET /accounts/<account_number>/balance` |
+| transaction-details | `GET /transactions` (filters: `from`, `to`, `limit`), `GET /transactions/<id>` |
+| statement-request | `POST /statement-requests`, `GET /statement-requests/<id>` |
+| change-of-address | `GET /customers/<id>/addresses`, `POST /customers/<id>/addresses` |
+| cheque-book-request | `POST /cheque-book-requests`, `GET /cheque-book-requests/<id>` |
+| kyc-update | `GET /customers/<id>/kyc`, `POST /customers/<id>/kyc` |
+
+Every service exposes `GET /healthz`. Writes run in one transaction with an `audit_log` row. Each Deployment runs one image (`cap-<svc>-<tag>`) under the shared `capability` ServiceAccount. That account uses IRSA (`modules/capability_apps`) and can read the RDS master secret. The Helm template is `modules/gitops/addons/fictional-bank-apps/templates/capability.yaml`. Tests run against an embedded Postgres (pgserver): `pytest apps/capability/tests`.
 - Instance: deletion protection off, so `terraform destroy` removes RDS. `skip_final_snapshot` is false, so destroy takes a final snapshot named `fictional-bank-capability-db-final`. Set `skip_final_snapshot = true` in `main/capability_db.tf` if you want no snapshot.
 - Network access: the security group allows port 5432 only from the EKS managed cluster, custom cluster, and node security groups.
 - Master user and password: RDS generates and stores the master password in Secrets Manager (`manage_master_user_password = true`). The password never appears in Terraform state or Git. Terraform outputs `master_user_secret_arn`. Retrieve it with `aws secretsmanager get-secret-value --secret-id <arn>`. The secret JSON holds `username` and `password`.
@@ -234,6 +250,8 @@ Why RDS and not Aurora Serverless v2 or DynamoDB: RDS has the lowest idle cost, 
 9. Production settings: `multiAZ` stays off (decided for now). Deletion protection is off, per the stack-destroy requirement.
 10. Spot: decided. Managed RDS only.
 11. Schema apply and access: the capability DB is private, so the `0001` migration cannot be run from a laptop or a GitHub-hosted runner. Decide how to reach it (public access restricted to a specific CIDR, or a bastion or port-forward from inside the VPC). Public access also needs the DB moved to public subnets with an internet route, because `publicly_accessible = true` alone does not make a private subnet reachable.
+12. Capability API authentication: the apps trust the `X-Actor-Id` header for the audit actor, and no endpoint is authenticated yet. Before the MCP servers call them, decide how callers are authenticated (for example, a service token or mesh identity) and how the actor is derived from it.
+13. Capability schema migration is not automated: `0001_initial_schema.sql` must be applied by hand, and the apps fail until it runs (see item 11 for access).
 
 ## 7. Roadmap
 

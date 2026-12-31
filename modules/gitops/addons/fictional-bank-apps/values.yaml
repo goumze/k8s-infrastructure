@@ -14,3 +14,19 @@ services:
   - api
   - pii-redaction
   - authorisation
+
+# Populated by Terraform (main/capability_apps.tf, main/managed_argocd.tf).
+capabilityRoleArn: ""
+dbHost: ""
+dbPort: "5432"
+dbName: capability
+dbSecretArn: ""
+
+# Plain Flask REST services for the MCP servers. Image: <registry>/<repo>:cap-<service>-<imageTag>
+capabilityServices:
+  - balance-enquiry
+  - transaction-details
+  - statement-request
+  - change-of-address
+  - cheque-book-request
+  - kyc-update

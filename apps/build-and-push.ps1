@@ -6,12 +6,13 @@ param(
     [switch]$Push
 )
 
-# Builds the green (AgentCore, arm64) and blue (EKS, amd64) images into one ECR repo.
+# Builds the green (AgentCore, arm64), blue (EKS, amd64) and capability (EKS, amd64) images into one ECR repo.
 # Without -Push the images are loaded into the local Docker daemon only.
 $ErrorActionPreference = "Stop"
 $appsDir = $PSScriptRoot
 $greenAgents = @("accounts-agent", "transaction-agent", "service-agent", "coordinator")
 $blueServices = @("ui", "api", "pii-redaction", "authorisation")
+$capabilityServices = @("balance-enquiry", "transaction-details", "statement-request", "change-of-address", "cheque-book-request", "kyc-update")
 
 $accountId = aws sts get-caller-identity --query Account --output text
 if ($LASTEXITCODE -ne 0) { throw "aws sts get-caller-identity failed" }
@@ -37,5 +38,13 @@ foreach ($svc in $blueServices) {
     Write-Host "Building $image (linux/amd64)"
     docker buildx build --platform linux/amd64 --build-arg "SERVICE=$svc" `
         -f "$appsDir\blue\Dockerfile" -t $image $outputArg $appsDir
+    if ($LASTEXITCODE -ne 0) { throw "Build failed for $svc" }
+}
+
+foreach ($svc in $capabilityServices) {
+    $image = "$registry/${Repository}:cap-$svc-$Tag"
+    Write-Host "Building $image (linux/amd64)"
+    docker buildx build --platform linux/amd64 --build-arg "SERVICE=$svc" `
+        -f "$appsDir\capability\Dockerfile" -t $image $outputArg $appsDir
     if ($LASTEXITCODE -ne 0) { throw "Build failed for $svc" }
 }
